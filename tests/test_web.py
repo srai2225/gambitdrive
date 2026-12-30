@@ -95,3 +95,12 @@ def test_replay_matches_what_the_decoder_reads():
 
 def test_replay_rejects_garbage():
     assert client.post("/api/replay", json={"pgn": "not chess"}).status_code == 422
+
+
+def test_decode_example_on_the_page_spells_checkmate():
+    import re
+
+    page = client.get("/").text
+    pgn = re.search(r'id="dec-example"[^>]*data-pgn="([^"]+)"', page).group(1)
+    body = client.post("/api/decode", json={"pgn": pgn}).json()
+    assert body["text"] == "Checkmate!"

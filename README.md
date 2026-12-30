@@ -163,11 +163,11 @@ uvicorn gambitdrive.web.app:app         # web app at http://127.0.0.1:8000
 
 ## Tests
 
-111 tests cover round trips at many sizes and every block boundary, the 4-move minimum for "hi", the
+112 tests cover round trips at many sizes and every block boundary, the 4-move minimum for "hi", the
 bijective numbering, ordinary games, random legal games and custom-position games all decoding,
 illegal moves and text without chess being rejected, games that end naturally, decoding independent
 of where games were split, reordered games, unsafe file names, the board viewer's data matching
-what the decoder reads, the CLI, and the web API including the size limit. They pass on Python 3.9
+what the decoder reads, the CLI, the web API including the size limit, and the example game on the page. They pass on Python 3.9
 and 3.12.
 
 ## License
