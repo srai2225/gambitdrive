@@ -20,14 +20,16 @@ from pydantic import BaseModel
 
 from ..core import decode, encode
 from ..errors import CorruptDataError
+from ..filetype import TEXT, detect
 from ..pgn import read_pgn
 from ..replay import replay
 
-# Encoding and decoding each take about 50 seconds per MB, so 5 MB keeps a
-# single request under about five minutes. Set GAMBITDRIVE_MAX_BYTES to change
-# it. The command line tool has no limit.
-MAX_FILE_BYTES = int(os.environ.get("GAMBITDRIVE_MAX_BYTES", 5 * 1024 * 1024))
-# A PGN is about 12 characters per byte of data; leave headroom.
+# The whole file is one number, so encoding time grows with the square of its
+# size: on a laptop about 6 seconds for 64 KB and 1 minute for 256 KB. 64 KB
+# keeps a request short. Set GAMBITDRIVE_MAX_BYTES to change it. The command
+# line tool has no limit.
+MAX_FILE_BYTES = int(os.environ.get("GAMBITDRIVE_MAX_BYTES", 64 * 1024))
+# A PGN is about 10 characters per byte of data; leave headroom.
 MAX_PGN_CHARS = MAX_FILE_BYTES * 16 + 1_000_000
 PREVIEW_BYTES = 2000
 # One game is at most a few hundred moves; the board viewer asks for one at a time.
@@ -40,7 +42,6 @@ app = FastAPI(title="GambitDrive", docs_url=None, redoc_url=None)
 
 class EncodeRequest(BaseModel):
     data_b64: str
-    name: str = ""
 
 
 class PgnRequest(BaseModel):
@@ -75,7 +76,7 @@ def api_encode(req: EncodeRequest) -> dict:
         )
 
     try:
-        result = encode(data, name=req.name)
+        result = encode(data)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     s = result.stats
@@ -83,7 +84,6 @@ def api_encode(req: EncodeRequest) -> dict:
         "pgn": result.pgn,
         "stats": {
             "input_bytes": len(data),
-            "payload_bytes": result.payload_bytes,
             "moves": s.plies,
             "games": s.games,
             "bits_per_move": round(s.bits_per_ply, 3),
@@ -99,7 +99,7 @@ def api_decode(req: PgnRequest) -> dict:
     if len(req.pgn) > MAX_PGN_CHARS:
         raise HTTPException(413, f"the PGN is larger than a {_size_label(MAX_FILE_BYTES)} file produces")
     try:
-        data, name = decode(req.pgn)
+        data = decode(req.pgn)
     except CorruptDataError as exc:
         raise HTTPException(422, str(exc)) from None
 
@@ -107,8 +107,14 @@ def api_decode(req: PgnRequest) -> dict:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         text = None
+    kind = detect(data)
     return {
-        "name": name,
+        # "text": plain text, "file": a recognised file type, "unknown": neither,
+        # which is what a game played online usually decodes to.
+        "kind": "text" if kind == TEXT else "file" if kind.known else "unknown",
+        "type": kind.label,
+        # The games hold no file name, so the download is named from the type.
+        "name": "message.txt" if kind == TEXT else f"decoded.{kind.extension}",
         "size": len(data),
         "text": text,
         # Any legal game decodes, so the bytes are often not valid text. The

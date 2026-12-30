@@ -4,7 +4,7 @@
 class CorruptDataError(ValueError):
     """The PGN could not be turned back into the original data.
 
-    Raised for anything from an illegal move to a failed checksum. Any legal
-    chess game decodes to *some* number, so without these checks a random PGN
-    would silently "decode" into garbage.
+    Raised for an illegal move, a move after a game was over, a game from a
+    custom starting position, or text with no chess moves at all. Every other
+    list of games decodes, each to its own message.
     """

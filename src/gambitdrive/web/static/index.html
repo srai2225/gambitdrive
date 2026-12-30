@@ -26,6 +26,8 @@
       radial-gradient(rgb(28 35 33 / 9%) 1px, transparent 1.3px) 0 0 / 22px 22px,
       #f5f3ee;
     --knight: rgb(47 111 78 / 9%);
+    /* The other theme's page and text colours: the ink a mode button previews on hover. */
+    --other-bg: #101513; --other-ink: #e7ece9;
     color-scheme: light;
   }
   /* Decode is dark, so the two tabs never look alike. The board keeps its own colors. */
@@ -40,6 +42,7 @@
     --checker: rgb(92 184 134 / 7%); --ring: rgb(92 184 134 / 25%);
     --warn-bg: #2b2413; --warn-line: #57471d; --warn-ink: #e6d9b3; --warn-strong: #fff1c7; --warn-icon: #e0a93b;
     --page-texture: #101513; --knight: rgb(92 184 134 / 9%);
+    --other-bg: #f5f3ee; --other-ink: #1c2321;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -103,19 +106,41 @@
     display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
   }
   @media (max-width: 760px) { .guide { grid-template-columns: 1fr; } }
-  .guide li {
-    display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px;
+  /* Each step is also a shortcut (see the guide script). On hover the card lifts, its
+     border takes the accent, the number pops and an arrow slides in after the title. */
+  .guide li { display: flex; }
+  .guide .step {
+    flex: 1; display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px;
     background: var(--glass); border: 1px solid var(--line); border-radius: 12px;
-    transition: border-color .2s, box-shadow .2s, background-color .2s;
+    color: inherit; text-decoration: none;
+    transition: border-color .2s, box-shadow .25s, background-color .2s,
+      translate .3s cubic-bezier(.2, .8, .2, 1);
   }
   .guide .n {
     display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%;
     background: var(--card); border: 1.5px solid var(--line-strong); color: var(--muted);
     font-size: 14px; font-weight: 700;
+    transition: scale .35s cubic-bezier(.34, 1.56, .64, 1), background-color .2s, border-color .2s, color .2s;
   }
-  .guide b { display: block; font-size: 15px; }
-  .guide li div span { display: block; color: var(--muted); font-size: 14px; line-height: 1.4; }
-  .guide li.current { background: var(--card); border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+  .guide b { display: flex; align-items: center; gap: 4px; font-size: 15px; }
+  .guide .go {
+    width: 16px; height: 16px; color: var(--accent);
+    opacity: 0; translate: -6px 0; transition: opacity .2s, translate .3s cubic-bezier(.2, .8, .2, 1);
+  }
+  .guide .step div span { display: block; color: var(--muted); font-size: 14px; line-height: 1.4; }
+  @media (hover: hover) {
+    .guide .step:hover {
+      translate: 0 -3px; background: var(--card); box-shadow: var(--shadow);
+      border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+    }
+    .guide .step:hover .n { scale: 1.14; border-color: var(--accent); }
+    .guide .step:hover .go { opacity: 1; translate: 0 0; }
+  }
+  .guide .step:active { translate: 0 -1px; }
+  .guide li.current .step { background: var(--card); border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+  @media (hover: hover) {
+    .guide li.current .step:hover { box-shadow: 0 0 0 3px var(--ring), var(--shadow); }
+  }
   .guide li.current .n { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .guide li.done .n { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent); font-size: 0; }
   .guide li.done .n::before { content: "✓"; font-size: 15px; }
@@ -127,7 +152,7 @@
   }
   .card + .card { margin-top: 20px; }
   .card { scroll-margin-top: 80px; }
-  .card, .topbar, textarea, pre, .drop, .guide li, .tabs { transition: background-color .3s, border-color .3s, color .3s; }
+  .card, .topbar, textarea, pre, .drop, .tabs { transition: background-color .3s, border-color .3s, color .3s; }
   h2 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
   .sub { color: var(--muted); font-size: 14px; margin: 2px 0 0; }
 
@@ -156,6 +181,28 @@
   .tab.active, .tab.active:hover:not(:disabled) {
     background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
   }
+
+  /* Encode and Decode, as tabs and in the top bar. Hovering the one you are not on
+     spreads a drop of its theme's ink inside it, from where the pointer came in: a
+     preview of the wipe that a click sends across the page. */
+  .mode-btn {
+    position: relative; overflow: hidden; isolation: isolate;
+    transition: color .25s .08s, background-color .15s, box-shadow .15s;
+  }
+  .mode-btn::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    left: var(--ink-x, 50%); top: var(--ink-y, 50%); width: 300%; aspect-ratio: 1;
+    border-radius: 43% 57% 61% 39% / 46% 41% 59% 54%;   /* a blot, not a circle */
+    background: var(--other-bg);
+    translate: -50% -50%; scale: 0; rotate: 0deg;
+    transition: scale .55s cubic-bezier(.4, 0, .2, 1), rotate .9s ease-out;
+  }
+  @media (hover: hover) {
+    .mode-btn:not(.active):hover:not(:disabled) { background: transparent; color: var(--other-ink); }
+    .mode-btn:not(.active):hover::before { scale: 1; rotate: 50deg; }
+  }
+  .mode-btn:not(.active):focus-visible { color: var(--other-ink); }
+  .mode-btn:not(.active):focus-visible::before { scale: 1; }
 
   .panel-intro { margin: 0 0 18px; color: var(--muted); }
   .link-btn {
@@ -228,6 +275,9 @@
     margin: 24px 0 10px; font-size: 12px; font-weight: 700; color: var(--muted);
     letter-spacing: 0.08em; text-transform: uppercase;
   }
+  details.raw { margin-top: 12px; }
+  details.raw summary { cursor: pointer; color: var(--accent); font-size: 14px; font-weight: 600; }
+  details.raw pre { margin-top: 10px; font-size: 12.5px; }
   pre.message { font: 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 16px 18px; }
   .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
   @media (max-width: 640px) { .stats { grid-template-columns: repeat(2, 1fr); } }
@@ -302,6 +352,7 @@
   }
   .digits { display: flex; flex-wrap: wrap; gap: 3px; margin: 14px 0 12px; }
   .digits i { width: 10px; height: 10px; border-radius: 2px; background: var(--line-strong); }
+  .digits i.end { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); margin-right: 4px; }
   .digits i.on { background: var(--accent); box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--accent); }
   .move-card p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
   .move-card .over { color: var(--ink); font-weight: 650; }
@@ -333,6 +384,13 @@
   footer .wrap { display: flex; align-items: center; gap: 12px; padding: 24px 24px 40px; color: var(--muted); font-size: 14px; }
   footer svg { width: 28px; height: 28px; flex: none; }
 
+  /* Switching between Encode (light) and Decode (dark) is a wipe: the new theme spreads
+     over the old one like ink from the button pressed (see changeTab). The default
+     crossfade is turned off, and so are the colour fades, so the new side is fully
+     changed the moment the ink reaches it. */
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  .wiping *, .wiping *::before, .wiping *::after { transition: none !important; }
+
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     *, *::before { transition: none !important; animation-duration: 2s !important; }
@@ -362,6 +420,9 @@
   <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>
   </symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 12h14M13 6l6 6-6 6"/>
+  </symbol>
   <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>
   </symbol>
@@ -383,8 +444,8 @@
       <span class="wordmark">Gambit<span>Drive</span></span>
     </a>
     <nav class="topnav" aria-label="Main">
-      <a href="#workspace" data-tab="enc" class="active">Encode</a>
-      <a href="#workspace" data-tab="dec">Decode</a>
+      <a href="#workspace" data-tab="enc" class="mode-btn active">Encode</a>
+      <a href="#workspace" data-tab="dec" class="mode-btn">Decode</a>
     </nav>
   </div>
 </header>
@@ -396,12 +457,12 @@
     <p class="lede">GambitDrive turns a message or file into real chess games. Keep the games, and
       paste them back in whenever you want the exact same message or file back.</p>
     <ol class="guide" aria-label="How to use GambitDrive">
-      <li id="step-1" class="current"><span class="n">1</span>
-        <div><b>Encode</b><span>Type a message or pick a file.</span></div></li>
-      <li id="step-2"><span class="n">2</span>
-        <div><b>Save the games</b><span>Copy or download them. GambitDrive keeps no copy.</span></div></li>
-      <li id="step-3"><span class="n">3</span>
-        <div><b>Decode</b><span>Paste them back in any time to get your message.</span></div></li>
+      <li id="step-1" class="current"><a class="step" href="#workspace" data-step="1"><span class="n">1</span>
+        <div><b>Encode<svg class="go" aria-hidden="true"><use href="#i-arrow"/></svg></b><span>Type a message or pick a file.</span></div></a></li>
+      <li id="step-2"><a class="step" href="#workspace" data-step="2"><span class="n">2</span>
+        <div><b>Save the games<svg class="go" aria-hidden="true"><use href="#i-arrow"/></svg></b><span>Copy or download them. GambitDrive keeps no copy.</span></div></a></li>
+      <li id="step-3"><a class="step" href="#workspace" data-step="3"><span class="n">3</span>
+        <div><b>Decode<svg class="go" aria-hidden="true"><use href="#i-arrow"/></svg></b><span>Paste them back in any time to get your message.</span></div></a></li>
     </ol>
   </div>
 </section>
@@ -409,8 +470,8 @@
 <main class="wrap">
   <section class="card" id="workspace">
     <div class="tabs" role="tablist">
-      <button class="tab active" id="tab-enc" role="tab" aria-selected="true" aria-controls="panel-enc">Encode</button>
-      <button class="tab" id="tab-dec" role="tab" aria-selected="false" aria-controls="panel-dec">Decode</button>
+      <button class="tab mode-btn active" id="tab-enc" role="tab" aria-selected="true" aria-controls="panel-enc">Encode</button>
+      <button class="tab mode-btn" id="tab-dec" role="tab" aria-selected="false" aria-controls="panel-dec">Decode</button>
     </div>
 
     <div id="panel-enc" role="tabpanel">
@@ -447,7 +508,7 @@
           <div class="row">
             <button id="dec-btn">Decode games</button>
             <button id="dec-example" class="link-btn"
-              data-pgn="1. g3 g5 2. a3 c6 3. d3 b6 4. Bg2 Na6 5. c4 Nb8 6. Nf3 h6 7. Bd2 Nf6 8. Bxg5 Nh5 9. Kd2 Na6 *">Try an example</button>
+              data-pgn="1. f4 b5 2. f5 Ba6 3. e4 c6 4. Qg4 e6 5. Bd3 Qg5 6. Qh5 d5 7. Qxh7 Qh4+ 8. g3 Qh6 9. Ke2 *">Try an example</button>
             <span id="dec-status" class="status" hidden></span>
             <span id="dec-loaded" class="note" hidden></span>
           </div>
@@ -496,8 +557,8 @@
   <section class="card" id="dec-out" hidden>
     <div class="result-head">
       <div>
-        <h2 id="dec-title">Recovered data</h2>
-        <p class="sub">Read straight from the moves.</p>
+        <h2 id="dec-title">Your message</h2>
+        <p class="sub" id="dec-sub">Read straight from the moves.</p>
       </div>
       <div class="actions">
         <button id="copy-text" class="secondary" hidden><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy message</span></button>
@@ -509,6 +570,10 @@
       <span id="dec-meta"></span>
     </div>
     <pre id="dec-text" hidden></pre>
+    <details id="dec-hex-wrap" class="raw" hidden>
+      <summary>Show the raw bytes</summary>
+      <pre id="dec-hex"></pre>
+    </details>
   </section>
 
   <section class="card" id="viewer" hidden>
@@ -549,8 +614,8 @@
 <footer>
   <div class="wrap">
     <svg aria-hidden="true"><use href="#logo"/></svg>
-    <span>Every move is legal, and every legal game decodes to something. The same rules that pick a
-      move while encoding identify it while decoding.</span>
+    <span>Every move is legal, and every legal game decodes to its own message: two different games
+      never give the same one. The same rules that pick a move while encoding identify it while decoding.</span>
   </div>
 </footer>
 
@@ -609,7 +674,7 @@ const TEXTAREA_CHARS = 200000;   // larger PGN files are kept in memory, not pas
 fetch("/api/config").then((r) => r.json()).then((c) => {
   maxBytes = c.max_file_bytes;
   maxLabel = c.max_file_label;
-  $("enc-limit").textContent = `Any file up to ${maxLabel}. Large files take about a minute per MB.`;
+  $("enc-limit").textContent = `Any kind of file, up to ${maxLabel}`;
 }).catch(() => {});
 
 function formatSize(n) {
@@ -703,16 +768,122 @@ function switchTab(tab) {
   if (tabPgn[tab]) loadViewer(tabPgn[tab]); else $("viewer").hidden = true;
 }
 
-$("tab-enc").onclick = () => switchTab("enc");
-$("tab-dec").onclick = () => switchTab("dec");
+// Where the wipe starts: the pointer, or the middle of the button for a key press.
+function wipeOrigin(ev) {
+  if (ev && ev.clientX) return [ev.clientX, ev.clientY];
+  const el = ev && ev.currentTarget;
+  if (el && el.getBoundingClientRect) {
+    const r = el.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  }
+  return [innerWidth / 2, 0];
+}
+
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+// The outline of an ink blot at each step of its spread, as clip-path keyframes. It is a
+// ring of points around (x, y) whose distance wobbles with layered waves: long ones make
+// lobes, short ones a ragged, fibrous edge, like ink soaking into paper. Every step also
+// shifts the waves a little, so the edge creeps rather than just scaling up. The waves
+// start at random, so no two blots look alike. `cover` is the distance to the farthest
+// corner of the screen: by the last step even the deepest dent lies beyond it.
+const INK_WAVES = [2, 3, 5, 7, 10, 14, 19, 26, 37];
+
+function inkFrames(x, y, cover, steps = 20, points = 360) {
+  const waves = INK_WAVES.map((f) => ({
+    f,
+    size: 1 / Math.pow(f, 1.15),   // long waves dominate: rounded lobes, a fine fringe
+    phase: Math.random() * 2 * Math.PI,
+    drift: (Math.random() - 0.5) * 6,
+  }));
+  const total = waves.reduce((sum, w) => sum + w.size, 0);
+  const roughAtEnd = 0.15;
+  const frames = [];
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps;
+    const spread = 1 - Math.pow(1 - t, 1.6);                       // quick at first, then slowing
+    const rough = 0.55 - (0.55 - roughAtEnd) * t;                   // most uneven while small
+    const radius = (cover / (1 - roughAtEnd)) * 1.02 * spread;
+    const ring = [];
+    for (let i = 0; i < points; i++) {
+      const a = (i / points) * 2 * Math.PI;
+      let wobble = 0;
+      for (const w of waves) wobble += w.size * Math.sin(w.f * a + w.phase + w.drift * t);
+      const r = Math.max(0, radius * (1 + (rough * wobble) / total));
+      ring.push(`${(x + r * Math.cos(a)).toFixed(1)}px ${(y + r * Math.sin(a)).toFixed(1)}px`);
+    }
+    frames.push({ offset: t, clipPath: `polygon(${ring.join(",")})` });
+  }
+  return frames;
+}
+
+// Switch tab with a wipe: the browser keeps a picture of the page as it was, the tab
+// and theme change underneath, and the new page spreads over the picture like ink from
+// the button pressed until it covers the screen. `during` runs with the switch, hidden
+// under the old picture. Resolves when the wipe is over. Browsers without view
+// transitions, and visitors who ask for less motion, get the plain switch.
+function changeTab(tab, ev, during = () => {}) {
+  if (tab === activeTab) {
+    during();
+    return Promise.resolve();
+  }
+  if (!document.startViewTransition || reduceMotion.matches) {
+    switchTab(tab);
+    during();
+    return Promise.resolve();
+  }
+  const [x, y] = wipeOrigin(ev);
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const root = document.documentElement;
+  root.classList.add("wiping");
+  const transition = document.startViewTransition(() => { switchTab(tab); during(); });
+  transition.ready.then(() => {
+    root.animate(inkFrames(x, y, radius),
+      { duration: 900, easing: "linear", pseudoElement: "::view-transition-new(root)" });
+  }).catch(() => {});
+  return transition.finished.catch(() => {}).finally(() => root.classList.remove("wiping"));
+}
+
+$("tab-enc").onclick = (ev) => changeTab("enc", ev);
+$("tab-dec").onclick = (ev) => changeTab("dec", ev);
+
+// Open a tab and bring `target()` into view. If the tab changes, the jump happens under
+// the wipe, so the ink reveals the page already there; otherwise it scrolls smoothly.
+function openTab(tab, ev, target) {
+  if (tab === activeTab) {
+    target().scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  changeTab(tab, ev, () => target().scrollIntoView({ behavior: "instant", block: "start" }));
+}
 
 // The Encode and Decode links in the top bar open that tab from anywhere on the page.
 document.querySelectorAll(".topnav [data-tab]").forEach((a) => {
   a.onclick = (ev) => {
     ev.preventDefault();
-    switchTab(a.dataset.tab);
-    $("workspace").scrollIntoView({ behavior: "smooth", block: "start" });
+    openTab(a.dataset.tab, ev, () => $("workspace"));
   };
+});
+
+// The three steps are shortcuts: 1 opens Encode, 2 the games just encoded (or Encode,
+// when there are none yet), 3 opens Decode.
+document.querySelectorAll(".guide .step").forEach((a) => {
+  a.onclick = (ev) => {
+    ev.preventDefault();
+    const step = a.dataset.step;
+    if (step === "3") openTab("dec", ev, () => $("workspace"));
+    else if (step === "2" && lastPgn) openTab("enc", ev, () => $("enc-out"));
+    else openTab("enc", ev, () => $("workspace"));
+  };
+});
+
+// A mode button's hover ink starts where the pointer comes in.
+document.querySelectorAll(".mode-btn").forEach((el) => {
+  el.addEventListener("pointerenter", (ev) => {
+    const r = el.getBoundingClientRect();
+    el.style.setProperty("--ink-x", `${ev.clientX - r.left}px`);
+    el.style.setProperty("--ink-y", `${ev.clientY - r.top}px`);
+  });
 });
 
 /* ---------- Encode ---------- */
@@ -732,7 +903,7 @@ async function runEncode(bytes, name) {
   $("enc-btn").disabled = true;
   const stop = startTimer($("enc-status"), `Encoding ${formatSize(bytes.length)}`);
   try {
-    const r = await post("/api/encode", { data_b64: bytesToB64(bytes), name });
+    const r = await post("/api/encode", { data_b64: bytesToB64(bytes) });
     const s = r.stats;
     $("s-moves").textContent = s.moves.toLocaleString();
     $("s-games").textContent = s.games.toLocaleString();
@@ -757,7 +928,8 @@ async function runEncode(bytes, name) {
       `${isFile ? name : "Your message"} is now ${s.moves.toLocaleString()} chess moves` +
       (s.games > 1 ? ` across ${s.games.toLocaleString()} games.` : ".");
     $("save-text").innerHTML =
-      `<b>Save these games to get your ${lastWhat} back later.</b> GambitDrive keeps no copy. ` +
+      `<b>Save these games to get your ${lastWhat} back later.</b> GambitDrive keeps no copy` +
+      (isFile ? `, and the games hold the file's contents but not its name` : "") + `. ` +
       `Copy or download them, then open Decode and ` +
       `${isFile ? "choose the .pgn file" : "paste them in"} whenever you need it.`;
     // A file's games are usually too long to paste around, so Download leads for files.
@@ -806,19 +978,22 @@ $("dl-pgn").onclick = () => {
   markSaved(`Downloaded ${lastPgnName}. To get your ${lastWhat} back, open Decode and choose that file.`);
 };
 
-// One click round trip: open the Decode tab with these games and decode them.
-$("to-decode").onclick = () => {
-  switchTab("dec");
-  if (lastPgn.length > TEXTAREA_CHARS) {
-    loadedPgn = lastPgn;
-    $("dec-pgn").value = "";
-    $("dec-loaded").textContent = "Loaded the games you just encoded.";
-    $("dec-loaded").hidden = false;
-  } else {
-    loadedPgn = null;
-    $("dec-loaded").hidden = true;
-    $("dec-pgn").value = lastPgn;
-  }
+// One click round trip: open the Decode tab with these games and decode them. The games
+// go into the box under the wipe; decoding starts once it is over, so the scroll to the
+// result does not happen halfway through it.
+$("to-decode").onclick = async (ev) => {
+  await changeTab("dec", ev, () => {
+    if (lastPgn.length > TEXTAREA_CHARS) {
+      loadedPgn = lastPgn;
+      $("dec-pgn").value = "";
+      $("dec-loaded").textContent = "Loaded the games you just encoded.";
+      $("dec-loaded").hidden = false;
+    } else {
+      loadedPgn = null;
+      $("dec-loaded").hidden = true;
+      $("dec-pgn").value = lastPgn;
+    }
+  });
   runDecode(lastPgn);
 };
 
@@ -839,6 +1014,26 @@ $("copy-pgn").onclick = async () => {
 
 let lastFile = null;
 let lastText = null;
+
+// Any bytes as readable characters: printable ASCII as itself, bytes 0xA1 to 0xFF
+// as their Latin-1 letters (é, ß, ¿ and so on), and everything else as a dot,
+// so nothing is invisible and nothing shows as a broken character box.
+function bytesAsText(bytes) {
+  let out = "";
+  const n = Math.min(bytes.length, PREVIEW_CHARS);
+  for (let i = 0; i < n; i++) {
+    const b = bytes[i];
+    out += (b >= 0x20 && b < 0x7f) || (b >= 0xa1 && b !== 0xad) ? String.fromCharCode(b) : "\u00b7";
+  }
+  return out;
+}
+
+function hexDump(bytes) {
+  const n = Math.min(bytes.length, 4096);
+  const parts = [];
+  for (let i = 0; i < n; i++) parts.push(bytes[i].toString(16).padStart(2, "0"));
+  return parts.join(" ") + (bytes.length > n ? " \u2026" : "");
+}
 let loadedPgn = null;   // a large PGN file, kept out of the text box
 
 async function runDecode(pgn) {
@@ -847,27 +1042,38 @@ async function runDecode(pgn) {
   const stop = startTimer($("dec-status"), "Decoding");
   try {
     const r = await post("/api/decode", { pgn });
-    const isText = r.text !== null && (!r.name || /\.(txt|md|csv|json)$/i.test(r.name));
-    lastText = isText ? r.text : null;
-    lastFile = { bytes: b64ToBytes(r.data_b64), name: r.name || (isText ? "message.txt" : "decoded.bin") };
-    $("dec-title").textContent = r.name ? "Your file is back" : isText ? "Your message" : "Recovered data";
+    const bytes = b64ToBytes(r.data_b64);
+    const isText = r.kind === "text";
+    const isFile = r.kind === "file";   // recognised from its first bytes, such as a PNG
+    // Neither text nor a known file type: what a real game, such as one played online,
+    // decodes to. It still gets shown as a message, just one that makes no sense.
+    const isNoise = r.kind === "unknown" && r.size > 0;
+    lastText = isText ? r.text : isNoise ? bytesAsText(bytes) : null;
+    lastFile = { bytes, name: r.name };
+    $("dec-title").textContent = isFile ? "Your file is back" : isNoise ? "Decoded message" : "Your message";
+    $("dec-sub").textContent = isNoise
+      ? "These moves do not spell readable text or a known file type. That is normal for a real game, " +
+        "such as one played online: GambitDrive reads every legal game as data, so here are its bytes " +
+        "as characters. If you encoded a file here, Download gives it back exactly; rename it to its original name."
+      : isFile
+        ? `The games keep a file's contents, not its name, so it downloads as ${r.name}. Rename it if you like.`
+        : "Read straight from the moves.";
     $("dec-meta").textContent =
-      `${formatSize(r.size)} recovered` + (r.name ? `: ${r.name}` : "") + ".";
-    $("copy-text").hidden = !isText || r.size === 0;
-    $("copy-text").querySelector("span").textContent = r.name ? "Copy text" : "Copy message";
-    $("dec-text").classList.toggle("message", isText);
-    if (r.size === 0) {
-      $("dec-text").hidden = true;
-    } else if (isText && r.size <= PREVIEW_CHARS) {
+      (isFile ? `${r.type}, ` : "") + `${formatSize(r.size)} recovered.` +
+      (isNoise ? " Readable bytes show as themselves, the rest as dots." : "");
+    $("copy-text").hidden = !lastText;
+    $("dec-text").classList.toggle("message", isText || isNoise);
+    $("dec-hex-wrap").hidden = !isNoise;
+    $("dec-hex-wrap").open = false;
+    if (isNoise) $("dec-hex").textContent = hexDump(bytes);
+    if (isText && r.size > 0 && r.size <= PREVIEW_CHARS) {
       $("dec-text").hidden = false;
       $("dec-text").textContent = r.text;
-    } else if (!r.name) {
-      // Not valid text, e.g. an ordinary game: show it anyway, unreadable bytes replaced.
+    } else if (isNoise) {
       $("dec-text").hidden = false;
-      $("dec-text").textContent = r.preview;
-      $("dec-meta").textContent += " It is not valid text, so unreadable bytes show as �.";
+      $("dec-text").textContent = lastText;
     } else {
-      $("dec-text").hidden = true;
+      $("dec-text").hidden = true;   // empty, a long text, or a real file: Download has it
     }
     progress.decoded = true;
     updateGuide();
@@ -961,6 +1167,7 @@ const squares = [];
 // ("*", "1-0", "0-1" or "1/2-1/2"), with or without tag lines before it. The
 // marker must follow whitespace, so a tag like [Result "1-0"] does not count.
 function splitGames(pgn) {
+  pgn = pgn.replace(/[\u2010-\u2014\u2212]/g, "-").replace(/\u00bd/g, "1/2");
   const games = [];
   const marker = /(?:^|\s)(?:\*|1-0|0-1|1\/2-1\/2)(?=\s|$)/g;
   let start = 0, m;
@@ -990,11 +1197,28 @@ function squareIndex(name) {
   return (8 - Number(name[1])) * 8 + FILES.indexOf(name[0]);
 }
 
-// One small cell per legal move in the position, with the move played lit up.
-function digitStrip(digit, base) {
+// One small cell per choice in the position, with the one made lit up. A game's first
+// move has choices 1 to 20; later positions start with choice 0, ending the game, drawn hollow.
+function choiceStrip(choice, choices, first) {
   let cells = "";
-  for (let i = 0; i < base; i++) cells += i === digit ? '<i class="on"></i>' : "<i></i>";
+  const lowest = first ? 1 : 0;
+  for (let c = lowest; c < lowest + choices; c++) {
+    const cls = [c === 0 ? "end" : "", c === choice ? "on" : ""].filter(Boolean).join(" ");
+    cells += cls ? `<i class="${cls}"></i>` : "<i></i>";
+  }
   return `<div class="digits" aria-hidden="true">${cells}</div>`;
+}
+
+// What happens after a game's last move: choice 0 ends it, unless the game is over by itself.
+function endingNote(game) {
+  const lastGame = view.game === view.texts.length - 1;
+  if (lastGame) return game.result !== "*" ? `<p class="over">Game over: ${game.result}</p>` : "";
+  if (game.end_choices === 1) {
+    return `<p class="over">Game over: ${game.result}. The next game starts without using a choice.</p>`;
+  }
+  const bits = Math.log2(game.end_choices).toFixed(2);
+  return `<p class="over">Then choice 0 of ${game.end_choices} ends the game, storing ${bits} bits, ` +
+    `and the next game starts.</p>`;
 }
 
 function renderBoard() {
@@ -1021,14 +1245,18 @@ function renderBoard() {
   const total = game.plies.length;
   if (ply) {
     const moveNo = Math.ceil(view.ply / 2) + (view.ply % 2 ? ". " : "... ");
-    const bits = Math.log2(ply.base);
+    const first = view.ply === 1;
+    const bits = Math.log2(ply.choices);
     $("move-info").innerHTML =
       `<div class="move-title"><b>${moveNo}${ply.san}</b>` +
-      `<span class="pill">digit ${ply.digit} in base ${ply.base}</span></div>` +
-      digitStrip(ply.digit, ply.base) +
-      `<p>The ${ply.base} legal moves here are numbered 0 to ${ply.base - 1}. ` +
-      `This move is number ${ply.digit}, so it stores ${bits.toFixed(2)} bits.</p>` +
-      (view.ply === total && game.result !== "*" ? `<p class="over">Game over: ${game.result}</p>` : "");
+      `<span class="pill">choice ${ply.choice} of ${ply.choices}</span></div>` +
+      choiceStrip(ply.choice, ply.choices, first) +
+      (first
+        ? `<p>A game's first move has ${ply.choices} choices, one per legal move, numbered 1 to ${ply.choices}. `
+        : `<p>There are ${ply.choices} choices here: 0 ends the game, and 1 to ${ply.choices - 1} ` +
+          `are the legal moves. `) +
+      `This move is choice ${ply.choice}, so it stores ${bits.toFixed(2)} bits.</p>` +
+      (view.ply === total ? endingNote(game) : "");
   } else {
     $("move-info").innerHTML =
       `<div class="move-title"><b>Starting position</b>` +

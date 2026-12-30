@@ -30,15 +30,24 @@ def test_text_round_trip():
 
     decoded = client.post("/api/decode", json={"pgn": body["pgn"]})
     assert decoded.status_code == 200
-    assert decoded.json()["text"] == "hello recruiter"
+    out = decoded.json()
+    assert out["text"] == "hello recruiter"
+    assert (out["kind"], out["name"]) == ("text", "message.txt")
 
 
 def test_binary_file_round_trip():
-    data = os.urandom(1000)
-    pgn = client.post("/api/encode", json={"data_b64": b64(data), "name": "x.bin"}).json()["pgn"]
+    data = b"\xff\xfe" + os.urandom(1000)   # not text, and no known file type
+    pgn = client.post("/api/encode", json={"data_b64": b64(data)}).json()["pgn"]
     body = client.post("/api/decode", json={"pgn": pgn}).json()
-    assert body["name"] == "x.bin"
+    assert (body["kind"], body["type"], body["name"]) == ("unknown", "", "decoded.bin")
     assert base64.b64decode(body["data_b64"]) == data
+
+
+def test_a_recognised_file_is_named_from_its_type():
+    data = b"\x89PNG\r\n\x1a\n" + os.urandom(200)
+    pgn = client.post("/api/encode", json={"data_b64": b64(data)}).json()["pgn"]
+    body = client.post("/api/decode", json={"pgn": pgn}).json()
+    assert (body["kind"], body["type"], body["name"]) == ("file", "PNG image", "decoded.png")
 
 
 def test_upload_limit():
@@ -50,7 +59,7 @@ def test_upload_limit():
 def test_config_reports_the_limit():
     body = client.get("/api/config").json()
     assert body["max_file_bytes"] == MAX_FILE_BYTES
-    assert body["max_file_label"] == "5 MB"
+    assert body["max_file_label"] == "64 KB"
 
 
 def test_replay_takes_one_game_at_a_time():
@@ -58,9 +67,9 @@ def test_replay_takes_one_game_at_a_time():
     assert response.status_code == 413
 
 
-def test_a_100_kb_file_round_trips():
-    data = os.urandom(100 * 1024)
-    pgn = client.post("/api/encode", json={"data_b64": b64(data), "name": "big.bin"}).json()["pgn"]
+def test_a_file_at_the_limit_round_trips():
+    data = os.urandom(MAX_FILE_BYTES)
+    pgn = client.post("/api/encode", json={"data_b64": b64(data)}).json()["pgn"]
     body = client.post("/api/decode", json={"pgn": pgn}).json()
     assert base64.b64decode(body["data_b64"]) == data
 
@@ -89,8 +98,9 @@ def test_replay_matches_what_the_decoder_reads():
     for game in games:
         assert game["start"] == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
         for ply in game["plies"]:
-            assert 0 <= ply["digit"] < ply["base"]
+            assert 1 <= ply["choice"] <= ply["choices"]
             assert ply["board"] and ply["san"] and len(ply["uci"]) in (4, 5)
+        assert game["end_choices"] >= 1
 
 
 def test_replay_rejects_garbage():

@@ -1,37 +1,62 @@
 # GambitDrive
 
 Store any file as a sequence of legal chess games, using as few moves as possible, and turn any
-legal chess game back into data.
+legal chess game back into data. The mapping is **one to one**: every file has exactly one set of
+games, and every set of games is exactly one file, so two different games never decode to the same
+message.
 
 ```
 $ gambitdrive encode --text "hi" -o hi.pgn
-2 bytes in, 2 bytes stored, 4 moves across 1 game(s)
+2 bytes in, 4 moves across 1 game(s)
 
 $ gambitdrive decode hi.pgn
 hi
 ```
 
 The output is a standard PGN file: every move is legal, so any chess program can open and replay it.
-Decoding works on any legal game, not only ones GambitDrive made. GambitDrive has a command line tool
-and a web app with a board that steps through the games move by move, showing which choice each move
-made and how many bits it stored.
+Decoding works on any legal game from the usual starting position, not only ones GambitDrive made.
+GambitDrive has a command line tool and a web app with a board that steps through the games move by
+move, showing which choice each move made and how many bits it stored.
 
 ## How it works
 
-Everything on a computer is a number. GambitDrive turns the data into numbers and spends them, a
+Everything on a computer is a number. GambitDrive turns the data into one number and spends it, a
 little at a time, on chess moves.
 
 In any position there are `b` legal moves. Sort them the same way every time (by their UCI text, such
-as `e2e4`), then:
+as `e2e4`) and number them as choices:
+
+| Position | Choices |
+|---|---|
+| A game's first move | 1 to `b`: the moves |
+| Any later position | 0 ends the game, 1 to `b` are the moves |
+| A game that is over | only 0: the game ends and the next one starts |
+
+Each choice is a digit in a base that changes with every position (`r` choices):
 
 ```
-digit = N % b    -> play the move at that index
-N     = N // b   -> keep going with what is left
+choice = digit of N in base r    -> make that choice
+N      = what is left            -> keep going while N > 0
 ```
 
 This is ordinary base conversion where the base changes with every move: **mixed radix** encoding.
-Decoding replays the games, finds each played move's index among the sorted legal moves, and rebuilds
-`N` from the digits. Both sides follow the same deterministic rules, so nothing else needs to be stored.
+Decoding replays the games, finds each choice, and rebuilds `N` from the digits. Both sides follow the
+same deterministic rules, so nothing else needs to be stored.
+
+### Why it is one to one
+
+Three rules close every gap where two different games could spell the same number:
+
+* **No move is worth zero.** The zeros in 0042 add nothing to 42. Every move is choice 1 or more, so
+  every move, the last one included, changes the number.
+* **Where a game ends is a choice.** "End the game here" is choice 0, so the same moves split into
+  games differently spell different numbers.
+* **The last step is always a move.** Choice 0 leaves something still to store, so another game
+  always follows it.
+
+The tests check this directly: every number from 1 to 5,000 has its own games, every list of games
+with up to 2 moves has its own number, and decoding random games and encoding the result gives back
+the same moves.
 
 ### Why mixed radix instead of powers of 2
 
@@ -40,69 +65,89 @@ of the legal moves: with 30 moves it uses 16 and stores 4 bits. But 30 choices c
 bits. Mixed radix uses every legal move, so no capacity is thrown away.
 
 GambitDrive measures this directly. For every position it visits, it adds up what power-of-2 encoding
-would store there (`floor(log2 b)`) and what mixed radix stores (`log2 b`).
+would store there (`floor(log2 b)`) and what mixed radix stores (`log2` of the number of choices).
 
 ### The minimum number of moves
 
-"hi" is 2 bytes, one of 65,536 possible 2-byte messages, and each needs its own game. The first move has
-20 choices and so does Black's reply, so 2 moves make 400 different games, and 3 moves at most about
-20 × 20 × 30 = 12,000. That is fewer than 65,536, so no scheme can store every 2-byte message in 3
-moves. Four moves make roughly 360,000 games, enough. GambitDrive stores "hi" in exactly 4.
+"hi" is 2 bytes, one of 65,536 possible 2-byte messages, and each needs its own games. The first move
+has 20 choices and so does Black's reply, so 2 moves make 400 different games, and 3 moves at most
+about 20 × 20 × 30 = 12,000. That is fewer than 65,536, so no scheme can store every 2-byte message in
+3 moves. GambitDrive stores "hi" in exactly 4.
 
 ### The pipeline
 
 ```
-data --pack--> payload + 2 flag bits --iter_games--> games --write_pgn--> PGN text
-PGN text --read_pgn--> games --games_to_bytes--> payload + 2 flag bits --unpack--> data
+data --iter_games--> games --write_pgn--> PGN text
+PGN text --read_pgn--> games --games_to_bytes--> data
 ```
 
 | Module | Job |
 |---|---|
-| [container.py](src/gambitdrive/container.py) | Optional compression and file name, signalled by 2 flag bits |
-| [codec.py](src/gambitdrive/codec.py) | Mixed-radix conversion between bytes and chess moves |
+| [codec.py](src/gambitdrive/codec.py) | One to one, mixed radix conversion between bytes and chess games |
 | [pgn.py](src/gambitdrive/pgn.py) | Writes and reads the games as PGN |
-| [core.py](src/gambitdrive/core.py) | Joins the three into `encode()` and `decode()` |
+| [core.py](src/gambitdrive/core.py) | Joins the two into `encode()` and `decode()` |
+| [filetype.py](src/gambitdrive/filetype.py) | Recognises a decoded file's type from its first bytes |
 | [replay.py](src/gambitdrive/replay.py) | Positions and choices for each move, for the board viewer |
 | [cli.py](src/gambitdrive/cli.py) | Command line interface |
 | [web/app.py](src/gambitdrive/web/app.py) | FastAPI web app |
 
 ## Design decisions
 
-**No header, only 2 flag bits.** Every byte costs moves, so there is no magic number, version, length
-field or checksum. The only extra information is two bits: "compressed" and "has a file name". They
-ride in the lowest bits of the final number, so they rarely cost even one move.
+**Nothing added to the data.** No header, no checksum, no compression and no file name. Each of those
+would be a second way to read the same moves, and the plain reading already gives every possible
+message to some list of games. A second reading has no messages left, so it would have to repeat
+one, and two different games would decode the same. So a file's games hold its contents only.
 
-**Bijective numbering instead of a length field.** The final bytes are numbered so that every byte
-string of every length gets its own number: the empty string is 0, the 256 one-byte strings are 1 to
-256, the two-byte strings are 257 to 65,792, and so on. The length is part of the number, leading zero
-bytes survive, and nothing is padded.
+**File types instead of file names.** Without a stored name, a decoded file is recognised from its
+first bytes, the way most programs do it: PNG, JPEG, GIF, PDF, ZIP, Word, Excel, PowerPoint, EPUB,
+MP3, MP4 and others. The web app names the download from the type, such as `decoded.png`. Only
+signatures of 3 bytes or more are used, because a game played online decodes to random bytes, which
+would match a 2-byte signature (such as `BM` for BMP) about once in 65,536 games.
 
-**Blocks for large files.** Dividing one giant integer takes time proportional to its size on every
-move, so time would grow with the square of the file size. Full 256-byte blocks are each their own
-small integer, so time grows in a straight line: 256 KB takes 13 seconds instead of 68. The encoder
-plays moves for a block until the product of the move counts it used reaches 2^2048, and the decoder
-tracks the same product, so blocks need no boundary markers. The cost is under one move per block.
-The final, partial segment uses the bijective numbering above, and it provably stays below the
-block threshold, so it can never be mistaken for a full block.
+**Bijective numbering instead of a length field.** The data is numbered so that every byte string of
+every length gets its own number: the empty string is 0, the 256 one-byte strings are 1 to 256, the
+two-byte strings are 257 to 65,792, and so on. The length is part of the number, leading zero bytes
+survive, and nothing is padded.
 
-**Any legal game decodes.** Every legal sequence of moves maps to some number, so any game decodes to
-some bytes, including ordinary games and games from a custom starting position. The flags of a game
-GambitDrive never made may promise compressed data or a name that is not really there; decoding then
-falls back to plain bytes instead of failing. Only illegal moves, and text without a single chess
-move, are rejected. The trade-off: with no checksum, an edited game decodes to different data
+**One number for the whole file.** Cutting the data into fixed-size blocks would be faster, but a
+game GambitDrive did not write can hold more than a block allows, and two such games would then share
+a block's message. So the whole file is one number. Every move divides all of it, so encoding time
+grows with the square of the file size. Decoding splits the moves in halves and multiplies the
+halves' numbers together, which keeps it much faster.
+
+**Every list of games decodes to its own message.** That includes ordinary games and games exported
+from chess websites (tag lines, clock comments, `1...` markers). The web app shows bytes that are not
+text or a known file type as characters (printable ones as themselves, the rest as dots), with the
+raw bytes one click away. Only four things are rejected: illegal moves, moves after a game was over,
+games from a custom starting position (the usual start already uses every number), and text without
+a single chess move. The trade-off: with no checksum, an edited game decodes to different data
 without any warning.
 
-**Games that end.** Encoding can steer a game into checkmate, stalemate, insufficient material,
-fivefold repetition or the 75-move rule. When a game ends, or reaches `--max-plies` (default 200), the
-encoder starts a new game. Game boundaries carry no data, so the decoder reads every game as one
-continuous stream, whatever split was used.
+**Common move styles are standardized.** Before reading, one step rewrites the usual ways people
+write moves as standard PGN, leaving tag lines and comments untouched:
 
-**Memory stays flat.** Games flow through one at a time. The encoder writes each game out as soon as it
-finishes; the decoder reads only the headers first, to learn the game order, then parses one game at a
-time. Peak memory for a 1 MB file is about 65 MB to encode and 104 MB to decode.
+| Written as | Read as |
+|---|---|
+| `♘f3`, `♞xe4` (piece symbols) | `Nf3`, `Nxe4` |
+| `nf3`, `qxd5`, `bc4` (lowercase pieces) | `Nf3`, `Qxd5`, `Bc4` |
+| `0-0`, `o-o-o` | `O-O`, `O-O-O` |
+| `e:d5`, `N×f3` | `exd5`, `Nxf3` |
+| `e8(Q)`, `e8/q` | `e8=Q` |
+| `O–O`, `1–0`, `½-½` (typographic dashes) | `O-O`, `1-0`, `1/2-1/2` |
 
-**Compression only when it helps.** Raw DEFLATE, without zlib's 6-byte wrapper. 4,500 bytes of
-repetitive text is stored as 73 bytes, 123 moves.
+Long algebraic (`Ng1-f3`), computer notation (`e2e4`), `e8Q`, `e.p.`, `++` and annotations such as `!?`
+already read correctly. A lowercase `b` can mean a bishop or a pawn on the b file; it is read as the
+pawn whenever that move is legal, as standard PGN would, and as the bishop otherwise. The one to one
+promise is about moves: results, comments, move numbers and spelling do not change the message.
+
+**Games that end.** A game ends when the data chooses 0, or when it is over: checkmate, stalemate,
+insufficient material, fivefold repetition or the 75-move rule. The last three end a game by
+themselves under the rules of chess, so a game that goes on after one of them is refused. With random
+data a game lasts about 26 moves on average.
+
+**Memory stays flat.** Games flow through one at a time. The encoder writes each game out as soon as
+it finishes; the decoder reads only the headers first, to learn the game order, then parses one game
+at a time.
 
 **Moves only.** The PGN has no tag lines, just the moves of each game followed by its result marker
 (`*` while unfinished). PGN needs that marker to know where one game ends and the next begins, so it
@@ -110,37 +155,35 @@ is the only thing kept. Games are separated by blank lines and read in file orde
 changes the data. If a PGN from elsewhere has numeric `Round` tags on every game, the decoder sorts by
 them.
 
-**Untrusted file names.** A decoded name comes from a PGN anyone could have written. Only its final
-path part is used, so a name like `../../.bashrc` cannot choose where the file is written.
-
 ## Measured results
 
 | Input | Moves |
 |---|---|
 | "hi" | 4 |
-| "hello" | 9 |
-| "hello world" | 20 |
+| "hello" | 8 |
+| "hello world" | 19 |
 
-Random (incompressible) data, Python 3.12 on an Apple Silicon Mac:
+Random data, Python 3.12 on an Apple Silicon Mac:
 
 | Input | Moves | Games | Bits per move | Gain over power-of-2 | Encode | Decode | PGN |
 |---|---|---|---|---|---|---|---|
-| 16 KB | 28,636 | 154 | 4.58 | +10.7% | 0.8 s | 0.7 s | 0.2 MB |
-| 256 KB | 456,313 | 2,400 | 4.60 | +10.8% | 12.9 s | 10.6 s | 3.1 MB |
-| 1 MB | 1,828,491 | 9,561 | 4.59 | +10.8% | 52 s | 43 s | 12.3 MB |
+| 16 KB | 26,112 | 1,017 | 5.02 | +15.6% | 0.9 s | 0.7 s | 0.15 MB |
+| 64 KB | 104,497 | 4,070 | 5.02 | +15.7% | 5.9 s | 3.5 s | 0.59 MB |
+| 256 KB | 417,885 | 16,300 | 5.02 | +15.8% | 63 s | 12 s | 2.37 MB |
 
-Mixed radix stores about **10.8% more data per move** than power-of-2 encoding over the same
-positions. Time is about 50 seconds per MB; profiling shows it is spent almost entirely inside
-python-chess, generating legal moves and writing move text.
+Ending a game is a choice that stores data without costing a move, so this one to one version needs
+8 to 9% fewer moves than the earlier block version did (26,112 instead of 28,636 for 16 KB). Mixed
+radix stores about **15.7% more data per move** than power-of-2 encoding over the same positions.
 
 ## Limits
 
-* **Web app:** files up to 5 MB, which keeps each request under about five minutes. Set the
-  `GAMBITDRIVE_MAX_BYTES` environment variable to change it.
-* **Command line:** no limit; time and memory grow in a straight line with the file size.
-* **Output size:** about 12 bytes of PGN per byte of data.
-* **File names cost moves:** about 2 per character. Typed text stores no name; use `--no-name` to
-  skip it for files.
+* **Web app:** files up to 64 KB, which encode in about 6 seconds on a laptop (longer on a small
+  server). Set the `GAMBITDRIVE_MAX_BYTES` environment variable to change it.
+* **Command line:** no limit, but encoding time grows with the square of the file size: about
+  6 seconds for 64 KB and a minute for 256 KB. By that growth 1 MB would take around 17 minutes
+  (estimated, not measured).
+* **Output size:** about 9 bytes of PGN per byte of data.
+* **No compression and no file names:** both would break the one to one mapping (see above).
 * **Hosting sites:** uploading games to a chess site as file storage may break that site's terms of
   service. GambitDrive produces standard PGN files; where you keep them is up to you.
 
@@ -153,8 +196,8 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[web,dev]"
 
 gambitdrive encode photo.jpg -o photo.pgn
-gambitdrive decode photo.pgn            # restores photo.jpg
-gambitdrive decode some_real_game.pgn   # any legal game decodes to something
+gambitdrive decode photo.pgn -o photo.jpg
+gambitdrive decode some_real_game.pgn   # any legal game decodes to its own message
 
 pytest                                  # run the tests
 
@@ -163,12 +206,14 @@ uvicorn gambitdrive.web.app:app         # web app at http://127.0.0.1:8000
 
 ## Tests
 
-112 tests cover round trips at many sizes and every block boundary, the 4-move minimum for "hi", the
-bijective numbering, ordinary games, random legal games and custom-position games all decoding,
-illegal moves and text without chess being rejected, games that end naturally, decoding independent
-of where games were split, reordered games, unsafe file names, the board viewer's data matching
-what the decoder reads, the CLI, the web API including the size limit, and the example game on the page. They pass on Python 3.9
-and 3.12.
+153 tests cover the one to one property (every number from 1 to 5,000, every list of games up to 2
+moves, and random games all round tripping), round trips at many sizes, leading zero bytes, the
+4-move minimum for "hi", the bijective numbering, games that used to share a message now differing,
+games after checkmate, moves after a game was over and custom positions being refused, illegal moves
+and text without chess being rejected, website exports and 17 move styles decoding like standard PGN,
+file type recognition, the board viewer's choices matching what the decoder reads, the CLI, the web
+API including the size limit, and the example game on the page. They pass on Python 3.9 and 3.12,
+with python-chess 1.10 and 2.1.
 
 ## License
 

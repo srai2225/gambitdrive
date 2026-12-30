@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gambitdrive"
-version = "0.1.0"
-description = "Store any file as a sequence of legal chess games (PGN)."
+version = "0.2.0"
+description = "Store any file as a sequence of legal chess games (PGN), one to one."
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = ["chess>=1.10"]
