@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GambitDrive</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6f4e'/%3E%3Cpath d='M32 0H50A14 14 0 0 1 64 14V32H32Z M0 32H32V64H14A14 14 0 0 1 0 50Z' fill='%233b8160'/%3E%3Cpath fill='%23fff' d='M19 50C18 43 21 38 27 35C24 35 20 36 17 37C14 38 11 36 11 33C11 30 13 28 15 27L25 17C26 14 28 12 30 11L32 5L36 11C44 14 49 23 48 33C47 40 45 45 45 50Z'/%3E%3Crect x='14' y='50' width='36' height='7' rx='2' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f5f3ee; --card: #ffffff; --ink: #1c2321; --muted: #5d6560; --faint: #8a918c;
+    --line: #e4e0d7; --line-strong: #d3cec3;
+    --accent: #2f6f4e; --accent-hover: #255a3f; --accent-soft: #e6f0e9; --accent-ink: #ffffff;
+    --error: #b3261e; --error-soft: #fdecea;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgb(28 35 33 / 4%), 0 8px 24px rgb(28 35 33 / 6%);
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Top bar */
+  .topbar {
+    position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line);
+    background: rgb(245 243 238 / 85%); backdrop-filter: saturate(1.4) blur(10px);
+    -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  }
+  .topbar .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  .wordmark { font-size: 21px; font-weight: 750; letter-spacing: -0.02em; }
+  .wordmark span { color: var(--accent); }
+  .toplink { color: var(--muted); text-decoration: none; font-weight: 600; font-size: 15px; }
+  .toplink:hover { color: var(--accent); }
+
+  /* Hero, with a faint chessboard fading in from the right */
+  .hero { position: relative; padding: 56px 0 40px; }
+  .hero::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-conic-gradient(rgb(47 111 78 / 8%) 0 25%, transparent 0 50%) 0 0 / 56px 56px;
+    -webkit-mask-image: radial-gradient(ellipse 70% 100% at 100% 0%, #000, transparent);
+    mask-image: radial-gradient(ellipse 70% 100% at 100% 0%, #000, transparent);
+  }
+  .hero .wrap { position: relative; }
+  h1 {
+    font-size: clamp(32px, 5vw, 48px); line-height: 1.1; letter-spacing: -0.03em;
+    margin: 0 0 14px; max-width: 24ch; text-wrap: balance;
+  }
+  .lede { font-size: 18px; color: var(--muted); max-width: 58ch; margin: 0; }
+
+  /* Cards */
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 24px;
+  }
+  .card + .card { margin-top: 20px; }
+  h2 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 14px; margin: 2px 0 0; }
+
+  /* Buttons */
+  button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    border: 1px solid transparent; border-radius: 9px; padding: 10px 18px;
+    font: inherit; font-size: 15px; font-weight: 650; cursor: pointer;
+    background: var(--accent); color: var(--accent-ink);
+    transition: background-color .15s, border-color .15s, color .15s;
+  }
+  button:hover:not(:disabled) { background: var(--accent-hover); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button.secondary { background: var(--card); color: var(--ink); border-color: var(--line-strong); }
+  button.secondary:hover:not(:disabled) { background: var(--bg); border-color: var(--faint); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button svg { width: 18px; height: 18px; flex: none; }
+
+  /* Encode / Decode tabs */
+  .tabs {
+    display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 22px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 11px;
+  }
+  .tab { background: transparent; color: var(--muted); padding: 8px 22px; border-radius: 8px; }
+  .tab:hover:not(:disabled) { background: rgb(0 0 0 / 4%); color: var(--ink); }
+  .tab.active, .tab.active:hover:not(:disabled) {
+    background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+  }
+
+  /* Input panels: text on the left, a file drop on the right */
+  .panel-grid { display: grid; grid-template-columns: 1fr auto 290px; gap: 20px; }
+  @media (max-width: 820px) { .panel-grid { grid-template-columns: 1fr; } }
+  .field { display: flex; flex-direction: column; min-width: 0; }
+  .field-label { font-weight: 650; font-size: 14px; margin-bottom: 8px; }
+  textarea {
+    flex: 1; width: 100%; min-height: 150px; padding: 12px 14px; color: var(--ink);
+    background: #fdfcfa; border: 1px solid var(--line-strong); border-radius: 10px;
+    font: 14px/1.5 var(--mono); resize: vertical; transition: border-color .15s, box-shadow .15s;
+  }
+  textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgb(47 111 78 / 18%); }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+  .or {
+    align-self: center; justify-self: center; color: var(--faint); font-size: 12px;
+    font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  .drop {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; padding: 24px 20px; text-align: center; cursor: pointer; color: var(--muted);
+    border: 2px dashed var(--line-strong); border-radius: 12px; background: #fbfaf7;
+    transition: border-color .15s, background-color .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop .icon {
+    display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 8px;
+    border-radius: 12px; background: var(--accent-soft); color: var(--accent);
+  }
+  .drop:hover .icon, .drop.over .icon { background: var(--card); }
+  .drop .icon svg { width: 24px; height: 24px; }
+  .drop b { color: var(--ink); }
+  .drop .link { color: var(--accent); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+  .drop small { font-size: 13px; color: var(--faint); margin-top: 4px; }
+
+  .status { display: inline-flex; align-items: center; gap: 8px; color: var(--accent); font-weight: 650; font-size: 15px; }
+  .status::before {
+    content: ""; width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .note { color: var(--muted); font-size: 14px; }
+  .error {
+    margin-top: 16px; padding: 10px 14px; border-radius: 10px;
+    color: var(--error); background: var(--error-soft); font-size: 15px;
+  }
+
+  /* Results */
+  .result-head {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
+  }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+  @media (max-width: 640px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  .stat { background: var(--bg); border-radius: 10px; padding: 14px 16px; }
+  .stat b { display: block; font-size: 26px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .stat.accent { background: var(--accent-soft); }
+  .stat.accent b { color: var(--accent); }
+  .compare { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  pre {
+    margin: 0; padding: 14px 16px; max-height: 320px; overflow: auto;
+    background: #fbfaf7; border: 1px solid var(--line); border-radius: 10px;
+    white-space: pre-wrap; word-break: break-word; font: 13.5px/1.6 var(--mono);
+  }
+  .file-chip {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 14px;
+    background: var(--bg); border-radius: 10px;
+  }
+  .file-chip .icon {
+    display: grid; place-items: center; width: 36px; height: 36px; flex: none;
+    border-radius: 9px; background: var(--card); color: var(--accent); border: 1px solid var(--line);
+  }
+  .file-chip .icon svg { width: 20px; height: 20px; }
+  #dec-meta { font-size: 15px; }
+
+  /* Board viewer */
+  .viewer-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .game-nav {
+    display: flex; align-items: center; gap: 2px; padding: 4px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 11px;
+  }
+  .game-nav button { padding: 6px 10px; background: transparent; color: var(--ink); border-radius: 8px; }
+  .game-nav button:hover:not(:disabled) { background: var(--card); }
+  #g-label { padding: 0 8px; font-size: 14px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .viewer-body { display: grid; grid-template-columns: minmax(260px, 460px) 1fr; gap: 28px; margin-top: 20px; }
+  @media (max-width: 760px) { .viewer-body { grid-template-columns: 1fr; } }
+  /* Every row and column gets an equal share, and each square stays square,
+     so rows without pieces cannot collapse. */
+  .board {
+    display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+    aspect-ratio: 1; border-radius: 8px; overflow: hidden; user-select: none;
+    box-shadow: 0 0 0 2px #3d5c34, 0 12px 28px rgb(28 35 33 / 18%);
+  }
+  .sq {
+    position: relative; display: flex; align-items: center; justify-content: center;
+    aspect-ratio: 1; min-width: 0; min-height: 0; overflow: hidden;
+    font-size: clamp(22px, 5.2vw, 44px); line-height: 1;
+  }
+  .sq.light { background: #f4f4ea; }
+  .sq.dark { background: #5f8f4e; }
+  .sq.from.light, .sq.to.light { background: #f2ea8f; }
+  .sq.from.dark, .sq.to.dark { background: #b5c24f; }
+  .piece-w { color: #ffffff; text-shadow: 0 0 2px #000, 0 0 1px #000, 0 1px 1px #000; }
+  .piece-b { color: #1b1f24; text-shadow: 0 0 1px #fff3; }
+  .coord { position: absolute; font-size: 10px; font-weight: 700; opacity: 0.8; }
+  .coord.rank { top: 2px; left: 3px; }
+  .coord.file { bottom: 1px; right: 3px; }
+  .sq.light .coord { color: #5f8f4e; }
+  .sq.dark .coord { color: #f4f4ea; }
+  .progress { height: 4px; margin-top: 18px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .controls { display: flex; gap: 6px; margin-top: 12px; justify-content: center; }
+  .controls button { width: 48px; height: 42px; padding: 0; }
+  .controls #v-play { width: 64px; }
+
+  .move-card { background: var(--bg); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; min-height: 120px; }
+  .move-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .move-title b { font-size: 22px; letter-spacing: -0.01em; }
+  .pill {
+    font-size: 13px; font-weight: 650; color: var(--accent); white-space: nowrap;
+    background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;
+  }
+  .digits { display: flex; flex-wrap: wrap; gap: 3px; margin: 14px 0 12px; }
+  .digits i { width: 10px; height: 10px; border-radius: 2px; background: var(--line-strong); }
+  .digits i.on { background: var(--accent); box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--accent); }
+  .move-card p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+  .move-card .over { color: var(--ink); font-weight: 650; }
+  .list-label {
+    margin-bottom: 8px; font-size: 12px; font-weight: 700; color: var(--muted);
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  /* The move list fills the space beside the board, however long the game is. */
+  .side { display: flex; flex-direction: column; min-width: 0; }
+  .moves-wrap { position: relative; flex: 1; min-height: 160px; }
+  .moves {
+    position: absolute; inset: 0; overflow: auto; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 10px; font: 14px/2 var(--mono);
+  }
+  @media (max-width: 760px) {
+    .moves-wrap { min-height: 0; }
+    .moves { position: static; max-height: 260px; }
+  }
+  .moves .num { color: var(--faint); margin-left: 6px; }
+  .moves .mv { padding: 2px 5px; border-radius: 5px; cursor: pointer; }
+  .moves .mv:hover { background: var(--bg); }
+  .moves .mv.current { background: var(--accent); color: var(--accent-ink); }
+  kbd {
+    border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px;
+    padding: 0 5px; font: 12px var(--mono); background: var(--card);
+  }
+
+  /* How it works */
+  .how { margin-top: 64px; scroll-margin-top: 80px; }
+  .how > h2 { font-size: 26px; letter-spacing: -0.02em; }
+  .how-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 18px; }
+  @media (max-width: 760px) { .how-grid { grid-template-columns: 1fr; } }
+  .how-item { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .how-item .n {
+    display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 12px;
+    border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-weight: 750;
+  }
+  .how-item h3 { margin: 0 0 6px; font-size: 16px; }
+  .how-item p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  footer { margin-top: 56px; border-top: 1px solid var(--line); }
+  footer .wrap { display: flex; align-items: center; gap: 12px; padding: 24px 24px 40px; color: var(--muted); font-size: 14px; }
+  footer svg { width: 28px; height: 28px; flex: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before { transition: none !important; animation-duration: 2s !important; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 64 64">
+    <rect width="64" height="64" rx="14" fill="#2f6f4e"/>
+    <path d="M32 0H50A14 14 0 0 1 64 14V32H32Z M0 32H32V64H14A14 14 0 0 1 0 50Z" fill="#3b8160"/>
+    <path fill="#fff" d="M19 50C18 43 21 38 27 35C24 35 20 36 17 37C14 38 11 36 11 33C11 30 13 28 15 27L25 17C26 14 28 12 30 11L32 5L36 11C44 14 49 23 48 33C47 40 45 45 45 50Z"/>
+    <rect x="14" y="50" width="36" height="7" rx="2" fill="#fff"/>
+    <circle cx="24" cy="22" r="2" fill="#2f6f4e"/>
+  </symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 15V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+  </symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 4v11M7 10l5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+  </symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>
+  </symbol>
+  <symbol id="i-first" viewBox="0 0 24 24"><path d="M6 5h2v14H6zM19 5v14l-10-7z" fill="currentColor"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M17 5v14L6 12z" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z" fill="currentColor"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M7 5v14l11-7z" fill="currentColor"/></symbol>
+  <symbol id="i-last" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5v14l10-7z" fill="currentColor"/></symbol>
+</svg>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="GambitDrive home">
+      <svg aria-hidden="true"><use href="#logo"/></svg>
+      <span class="wordmark">Gambit<span>Drive</span></span>
+    </a>
+    <a class="toplink" href="#how">How it works</a>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <h1>Store any file as legal chess games.</h1>
+    <p class="lede">GambitDrive turns your bytes into real chess moves. Paste the games back in and you
+      get the exact same file, byte for byte.</p>
+  </div>
+</section>
+
+<main class="wrap">
+  <section class="card" id="workspace">
+    <div class="tabs" role="tablist">
+      <button class="tab active" id="tab-enc" role="tab" aria-selected="true" aria-controls="panel-enc">Encode</button>
+      <button class="tab" id="tab-dec" role="tab" aria-selected="false" aria-controls="panel-dec">Decode</button>
+    </div>
+
+    <div id="panel-enc" role="tabpanel">
+      <div class="panel-grid">
+        <div class="field">
+          <label class="field-label" for="enc-text">Message</label>
+          <textarea id="enc-text" placeholder="Type a message to hide in chess games"></textarea>
+          <div class="row">
+            <button id="enc-btn">Encode message</button>
+            <span id="enc-status" class="status" hidden></span>
+          </div>
+        </div>
+        <div class="or">or</div>
+        <label class="drop" id="enc-drop" tabindex="0">
+          <span class="icon"><svg aria-hidden="true"><use href="#i-upload"/></svg></span>
+          <b>Drop a file here</b>
+          <span>or <span class="link">choose one</span></span>
+          <small id="enc-limit">Any kind of file</small>
+          <input type="file" id="enc-file" hidden>
+        </label>
+      </div>
+      <div id="enc-error" class="error" role="alert" hidden></div>
+    </div>
+
+    <div id="panel-dec" role="tabpanel" hidden>
+      <div class="panel-grid">
+        <div class="field">
+          <label class="field-label" for="dec-pgn">Chess games</label>
+          <textarea id="dec-pgn" placeholder="1. e4 e5 2. Nf3 Nc6 ..."></textarea>
+          <div class="row">
+            <button id="dec-btn">Decode games</button>
+            <span id="dec-status" class="status" hidden></span>
+            <span id="dec-loaded" class="note" hidden></span>
+          </div>
+        </div>
+        <div class="or">or</div>
+        <label class="drop" id="dec-drop" tabindex="0">
+          <span class="icon"><svg aria-hidden="true"><use href="#i-upload"/></svg></span>
+          <b>Drop a .pgn file here</b>
+          <span>or <span class="link">choose one</span></span>
+          <small>Games not made here decode too</small>
+          <input type="file" id="dec-file" accept=".pgn,text/plain" hidden>
+        </label>
+      </div>
+      <div id="dec-error" class="error" role="alert" hidden></div>
+    </div>
+  </section>
+
+  <section class="card" id="enc-out" hidden>
+    <div class="result-head">
+      <div>
+        <h2>Your chess games</h2>
+        <p class="sub">These games are your file. Decoding them gives it back.</p>
+      </div>
+      <div class="actions">
+        <button id="dl-pgn"><svg aria-hidden="true"><use href="#i-download"/></svg>Download .pgn</button>
+        <button id="copy-pgn" class="secondary">Copy</button>
+        <button id="to-decode" class="secondary">Decode it back</button>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="s-moves"></b><span>moves</span></div>
+      <div class="stat"><b id="s-games"></b><span>games</span></div>
+      <div class="stat"><b id="s-bpm"></b><span>bits per move</span></div>
+      <div class="stat accent"><b id="s-gain"></b><span>more than power‑of‑2</span></div>
+    </div>
+    <p class="compare" id="s-compare"></p>
+    <pre id="enc-pgn"></pre>
+  </section>
+
+  <section class="card" id="dec-out" hidden>
+    <div class="result-head">
+      <div>
+        <h2>Recovered data</h2>
+        <p class="sub">Read straight from the moves.</p>
+      </div>
+      <button id="dl-file"><svg aria-hidden="true"><use href="#i-download"/></svg>Download file</button>
+    </div>
+    <div class="file-chip">
+      <span class="icon"><svg aria-hidden="true"><use href="#i-file"/></svg></span>
+      <span id="dec-meta"></span>
+    </div>
+    <pre id="dec-text" hidden></pre>
+  </section>
+
+  <section class="card" id="viewer" hidden>
+    <div class="viewer-head">
+      <div>
+        <h2>Watch the games</h2>
+        <p class="sub">Step through with the buttons or the <kbd>←</kbd> <kbd>→</kbd> keys.</p>
+      </div>
+      <div class="game-nav">
+        <button id="g-prev" aria-label="Previous game">‹</button>
+        <span id="g-label"></span>
+        <button id="g-next" aria-label="Next game">›</button>
+      </div>
+    </div>
+    <div class="viewer-body">
+      <div>
+        <div id="board" class="board" aria-label="Chess board"></div>
+        <div class="progress"><i id="progress"></i></div>
+        <div class="controls">
+          <button id="v-start" class="secondary" aria-label="First move"><svg aria-hidden="true"><use href="#i-first"/></svg></button>
+          <button id="v-back" class="secondary" aria-label="Back one move"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+          <button id="v-play" aria-label="Play"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+          <button id="v-fwd" class="secondary" aria-label="Forward one move"><svg aria-hidden="true"><use href="#i-fwd"/></svg></button>
+          <button id="v-end" class="secondary" aria-label="Last move"><svg aria-hidden="true"><use href="#i-last"/></svg></button>
+        </div>
+      </div>
+      <div class="side">
+        <div id="move-info" class="move-card" aria-live="polite"></div>
+        <div class="list-label">Moves</div>
+        <div class="moves-wrap"><div id="moves" class="moves"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="how" id="how">
+    <h2>How it works</h2>
+    <div class="how-grid">
+      <div class="how-item">
+        <div class="n">1</div>
+        <h3>Bytes become numbers</h3>
+        <p>Your file, with its name, is compressed when that makes it smaller, then read as big numbers.</p>
+      </div>
+      <div class="how-item">
+        <div class="n">2</div>
+        <h3>Each move is a digit</h3>
+        <p>In every position the legal moves are sorted and numbered. Playing move k out of n stores
+          one digit in base n.</p>
+      </div>
+      <div class="how-item">
+        <div class="n">3</div>
+        <h3>Games decode back</h3>
+        <p>Replaying the games reads every digit back and rebuilds the exact bytes. Any legal game
+          decodes to something.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <svg aria-hidden="true"><use href="#logo"/></svg>
+    <span>Every move is legal, and every legal game decodes to something. The same rules that pick a
+      move while encoding identify it while decoding.</span>
+  </div>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
+function bytesToB64(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function download(bytes, name, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function showError(el, message) {
+  el.textContent = message;
+  el.hidden = !message;
+}
+
+async function post(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = typeof json.detail === "string" ? json.detail : `request failed (${res.status})`;
+    throw new Error(detail);
+  }
+  return json;
+}
+
+/* ---------- Limits and progress ---------- */
+
+let maxBytes = null;
+let maxLabel = "";
+const PREVIEW_CHARS = 20000;     // show this much PGN on the page; the download has all of it
+const TEXTAREA_CHARS = 200000;   // larger PGN files are kept in memory, not pasted into the box
+
+fetch("/api/config").then((r) => r.json()).then((c) => {
+  maxBytes = c.max_file_bytes;
+  maxLabel = c.max_file_label;
+  $("enc-limit").textContent = `Any file up to ${maxLabel}. Large files take about a minute per MB.`;
+}).catch(() => {});
+
+function formatSize(n) {
+  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${n} bytes`;
+}
+
+// Shows "Encoding... 12 s" while a request runs; returns a function that hides it.
+function startTimer(el, label) {
+  const started = Date.now();
+  const tick = () => { el.textContent = `${label}… ${Math.round((Date.now() - started) / 1000)} s`; };
+  tick();
+  el.hidden = false;
+  const id = setInterval(tick, 1000);
+  return () => { clearInterval(id); el.hidden = true; };
+}
+
+/* ---------- File drop zones ---------- */
+
+// The drop zone is a <label>, so a click opens the file picker. Enter and Space do the
+// same from the keyboard, and dropping a file hands it straight to onFile.
+function setupDrop(zoneId, inputId, onFile) {
+  const zone = $(zoneId), input = $(inputId);
+  input.onchange = () => {
+    const file = input.files[0];
+    input.value = "";
+    if (file) onFile(file);
+  };
+  zone.onkeydown = (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); input.click(); }
+  };
+  zone.ondragover = (ev) => { ev.preventDefault(); zone.classList.add("over"); };
+  zone.ondragleave = () => zone.classList.remove("over");
+  zone.ondrop = (ev) => {
+    ev.preventDefault();
+    zone.classList.remove("over");
+    const file = ev.dataTransfer.files[0];
+    if (file) onFile(file);
+  };
+}
+
+// A file dropped anywhere else should not make the browser leave the page to open it.
+window.addEventListener("dragover", (ev) => ev.preventDefault());
+window.addEventListener("drop", (ev) => ev.preventDefault());
+
+/* ---------- Tabs ---------- */
+
+// Each tab keeps its own result and its own games for the board viewer.
+const tabPgn = { enc: null, dec: null };
+let activeTab = "enc";
+
+function showResult(tab, pgn) {
+  tabPgn[tab] = pgn;
+  if (tab !== activeTab) return;
+  $(tab + "-out").hidden = !pgn;
+  if (pgn) loadViewer(pgn); else $("viewer").hidden = true;
+}
+
+function switchTab(tab) {
+  if (tab === activeTab) return;
+  activeTab = tab;
+  for (const t of ["enc", "dec"]) {
+    const on = t === tab;
+    $("tab-" + t).classList.toggle("active", on);
+    $("tab-" + t).setAttribute("aria-selected", String(on));
+    $("panel-" + t).hidden = !on;
+    $(t + "-out").hidden = !on || !tabPgn[t];
+  }
+  stopPlaying();
+  if (tabPgn[tab]) loadViewer(tabPgn[tab]); else $("viewer").hidden = true;
+}
+
+$("tab-enc").onclick = () => switchTab("enc");
+$("tab-dec").onclick = () => switchTab("dec");
+
+/* ---------- Encode ---------- */
+
+let lastPgn = "";
+let lastPgnName = "message.pgn";
+
+async function runEncode(bytes, name) {
+  showError($("enc-error"), "");
+  if (maxBytes !== null && bytes.length > maxBytes) {
+    showError($("enc-error"),
+      `This file is ${formatSize(bytes.length)}. Files can be up to ${maxLabel}; ` +
+      `use the gambitdrive command line tool for larger ones.`);
+    return;
+  }
+  $("enc-btn").disabled = true;
+  const stop = startTimer($("enc-status"), `Encoding ${formatSize(bytes.length)}`);
+  try {
+    const r = await post("/api/encode", { data_b64: bytesToB64(bytes), name });
+    const s = r.stats;
+    $("s-moves").textContent = s.moves.toLocaleString();
+    $("s-games").textContent = s.games.toLocaleString();
+    $("s-bpm").textContent = s.bits_per_move.toFixed(2);
+    $("s-gain").textContent = `+${(s.gain_over_power_of_two * 100).toFixed(1)}%`;
+    $("s-compare").textContent =
+      `Over the same positions, power-of-2 encoding would store ` +
+      `${s.bits_power_of_two.toLocaleString()} bits; mixed radix stores ` +
+      `${Math.round(s.bits_stored).toLocaleString()} (${(s.gain_over_power_of_two * 100).toFixed(1)}% more).`;
+    lastPgn = r.pgn;
+    lastPgnName = (name ? name.replace(/\.[^.]*$/, "") : "message") + ".pgn";
+    $("enc-pgn").textContent = r.pgn.length > PREVIEW_CHARS
+      ? r.pgn.slice(0, PREVIEW_CHARS) +
+        `\n\n… ${(r.pgn.length - PREVIEW_CHARS).toLocaleString()} more characters. ` +
+        `Download the .pgn to get all of it.`
+      : r.pgn;
+    showResult("enc", r.pgn);
+  } catch (e) {
+    showResult("enc", null);
+    showError($("enc-error"), e.message);
+  } finally {
+    stop();
+    $("enc-btn").disabled = false;
+  }
+}
+
+$("enc-btn").onclick = () => {
+  const text = $("enc-text").value;
+  if (!text) { showError($("enc-error"), "Type a message or choose a file."); return; }
+  runEncode(new TextEncoder().encode(text), "");
+};
+
+setupDrop("enc-drop", "enc-file", async (file) => {
+  runEncode(new Uint8Array(await file.arrayBuffer()), file.name);
+});
+
+$("dl-pgn").onclick = () => download(lastPgn, lastPgnName, "application/x-chess-pgn");
+
+// One click round trip: open the Decode tab with these games and decode them.
+$("to-decode").onclick = () => {
+  switchTab("dec");
+  if (lastPgn.length > TEXTAREA_CHARS) {
+    loadedPgn = lastPgn;
+    $("dec-pgn").value = "";
+    $("dec-loaded").textContent = "Loaded the games you just encoded.";
+    $("dec-loaded").hidden = false;
+  } else {
+    loadedPgn = null;
+    $("dec-loaded").hidden = true;
+    $("dec-pgn").value = lastPgn;
+  }
+  runDecode(lastPgn);
+};
+
+$("copy-pgn").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(lastPgn);
+    $("copy-pgn").textContent = "Copied";
+  } catch (e) {
+    $("copy-pgn").textContent = "Too large, use Download";
+  }
+  setTimeout(() => ($("copy-pgn").textContent = "Copy"), 2000);
+};
+
+/* ---------- Decode ---------- */
+
+let lastFile = null;
+let loadedPgn = null;   // a large PGN file, kept out of the text box
+
+async function runDecode(pgn) {
+  showError($("dec-error"), "");
+  $("dec-btn").disabled = true;
+  const stop = startTimer($("dec-status"), "Decoding");
+  try {
+    const r = await post("/api/decode", { pgn });
+    lastFile = { bytes: b64ToBytes(r.data_b64), name: r.name || "decoded.bin" };
+    $("dec-meta").textContent =
+      `${formatSize(r.size)} recovered` + (r.name ? ` from ${r.name}` : "") + ".";
+    const isText = r.text !== null && (!r.name || /\.(txt|md|csv|json)$/i.test(r.name));
+    if (r.size === 0) {
+      $("dec-text").hidden = true;
+    } else if (isText && r.size <= PREVIEW_CHARS) {
+      $("dec-text").hidden = false;
+      $("dec-text").textContent = r.text;
+    } else if (!r.name) {
+      // Not valid text, e.g. an ordinary game: show it anyway, unreadable bytes replaced.
+      $("dec-text").hidden = false;
+      $("dec-text").textContent = r.preview;
+      $("dec-meta").textContent += " It is not valid text, so unreadable bytes show as �.";
+    } else {
+      $("dec-text").hidden = true;
+    }
+    showResult("dec", pgn);
+  } catch (e) {
+    showResult("dec", null);
+    showError($("dec-error"), e.message);
+  } finally {
+    stop();
+    $("dec-btn").disabled = false;
+  }
+}
+
+$("dec-btn").onclick = () => {
+  const pgn = loadedPgn ?? $("dec-pgn").value.trim();
+  if (!pgn) { showError($("dec-error"), "Paste some chess games or choose a .pgn file."); return; }
+  runDecode(pgn);
+};
+
+$("dec-pgn").oninput = () => {
+  loadedPgn = null;
+  $("dec-loaded").hidden = true;
+};
+
+setupDrop("dec-drop", "dec-file", async (file) => {
+  const text = await file.text();
+  if (text.length > TEXTAREA_CHARS) {
+    loadedPgn = text;
+    $("dec-pgn").value = "";
+    $("dec-loaded").textContent = `Loaded ${file.name} (${formatSize(file.size)}).`;
+    $("dec-loaded").hidden = false;
+  } else {
+    loadedPgn = null;
+    $("dec-loaded").hidden = true;
+    $("dec-pgn").value = text;
+  }
+  runDecode(text);
+});
+
+$("dl-file").onclick = () => lastFile && download(lastFile.bytes, lastFile.name, "application/octet-stream");
+
+/* ---------- Board viewer ---------- */
+
+// U+FE0E asks for the plain text glyph, so phones do not draw the pawn as an emoji.
+const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+const FILES = "abcdefgh";
+// texts: each game's PGN. Only the game on screen is replayed by the server,
+// so a file with thousands of games loads instantly.
+const view = { texts: [], cache: new Map(), game: 0, current: null, ply: 0, timer: null };
+const squares = [];
+
+(function buildBoard() {
+  const board = $("board");
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const sq = document.createElement("div");
+      sq.className = "sq " + ((row + col) % 2 ? "dark" : "light");
+      const piece = document.createElement("span");
+      sq.appendChild(piece);
+      if (col === 0) sq.insertAdjacentHTML("beforeend", `<span class="coord rank">${8 - row}</span>`);
+      if (row === 7) sq.insertAdjacentHTML("beforeend", `<span class="coord file">${FILES[col]}</span>`);
+      board.appendChild(sq);
+      squares.push({ el: sq, piece });
+    }
+  }
+})();
+
+// Split a PGN file into its games. Every game ends with a result marker
+// ("*", "1-0", "0-1" or "1/2-1/2"), with or without tag lines before it. The
+// marker must follow whitespace, so a tag like [Result "1-0"] does not count.
+function splitGames(pgn) {
+  const games = [];
+  const marker = /(?:^|\s)(?:\*|1-0|0-1|1\/2-1\/2)(?=\s|$)/g;
+  let start = 0, m;
+  while ((m = marker.exec(pgn)) !== null) {
+    const end = m.index + m[0].length;
+    games.push(pgn.slice(start, end).trim());
+    start = end;
+  }
+  const rest = pgn.slice(start).trim();   // a last game without a marker
+  if (rest) games.push(rest);
+  return games.filter(Boolean);
+}
+
+// "rnbqkbnr/pppppppp/8/..." -> 64 entries, a8 first, null for empty squares.
+function parseBoard(fen) {
+  const cells = [];
+  for (const ch of fen) {
+    if (ch === "/") continue;
+    if (/\d/.test(ch)) for (let i = 0; i < Number(ch); i++) cells.push(null);
+    else cells.push(ch);
+  }
+  return cells;
+}
+
+// "e2" -> index into the 64 squares (a8 = 0).
+function squareIndex(name) {
+  return (8 - Number(name[1])) * 8 + FILES.indexOf(name[0]);
+}
+
+// One small cell per legal move in the position, with the move played lit up.
+function digitStrip(digit, base) {
+  let cells = "";
+  for (let i = 0; i < base; i++) cells += i === digit ? '<i class="on"></i>' : "<i></i>";
+  return `<div class="digits" aria-hidden="true">${cells}</div>`;
+}
+
+function renderBoard() {
+  const game = view.current;
+  const ply = view.ply ? game.plies[view.ply - 1] : null;
+  const cells = parseBoard(ply ? ply.board : game.start);
+  const from = ply ? squareIndex(ply.uci.slice(0, 2)) : -1;
+  const to = ply ? squareIndex(ply.uci.slice(2, 4)) : -1;
+
+  cells.forEach((cell, i) => {
+    const { el, piece } = squares[i];
+    el.classList.toggle("from", i === from);
+    el.classList.toggle("to", i === to);
+    if (cell) {
+      const white = cell === cell.toUpperCase();
+      piece.textContent = GLYPH[cell.toLowerCase()] + "︎";
+      piece.className = white ? "piece-w" : "piece-b";
+    } else {
+      piece.textContent = "";
+      piece.className = "";
+    }
+  });
+
+  const total = game.plies.length;
+  if (ply) {
+    const moveNo = Math.ceil(view.ply / 2) + (view.ply % 2 ? ". " : "... ");
+    const bits = Math.log2(ply.base);
+    $("move-info").innerHTML =
+      `<div class="move-title"><b>${moveNo}${ply.san}</b>` +
+      `<span class="pill">digit ${ply.digit} in base ${ply.base}</span></div>` +
+      digitStrip(ply.digit, ply.base) +
+      `<p>The ${ply.base} legal moves here are numbered 0 to ${ply.base - 1}. ` +
+      `This move is number ${ply.digit}, so it stores ${bits.toFixed(2)} bits.</p>` +
+      (view.ply === total && game.result !== "*" ? `<p class="over">Game over: ${game.result}</p>` : "");
+  } else {
+    $("move-info").innerHTML =
+      `<div class="move-title"><b>Starting position</b>` +
+      `<span class="pill">${total.toLocaleString()} moves</span></div>` +
+      `<p>Press play or the → key to step through. Each move shows which numbered choice it was.</p>`;
+  }
+  $("progress").style.width = total ? `${(view.ply / total) * 100}%` : "0%";
+
+  document.querySelectorAll("#moves .mv").forEach((el) => {
+    el.classList.toggle("current", Number(el.dataset.ply) === view.ply);
+  });
+  const current = document.querySelector("#moves .mv.current");
+  if (current) {
+    const list = $("moves");
+    const top = current.offsetTop - list.offsetTop;
+    if (top < list.scrollTop || top > list.scrollTop + list.clientHeight - 30) {
+      list.scrollTop = top - list.clientHeight / 2;
+    }
+  }
+
+  $("v-start").disabled = $("v-back").disabled = view.ply === 0;
+  $("v-fwd").disabled = $("v-end").disabled = view.ply === total;
+  renderGameNav();
+}
+
+function renderGameNav() {
+  $("g-prev").disabled = view.game === 0;
+  $("g-next").disabled = view.game === view.texts.length - 1;
+  $("g-label").textContent =
+    `Game ${(view.game + 1).toLocaleString()} of ${view.texts.length.toLocaleString()}`;
+}
+
+function renderMoveList() {
+  const parts = [];
+  view.current.plies.forEach((p, i) => {
+    if (i % 2 === 0) parts.push(`<span class="num">${i / 2 + 1}.</span>`);
+    parts.push(`<span class="mv" data-ply="${i + 1}">${p.san}</span>`);
+  });
+  $("moves").innerHTML = parts.join(" ");
+}
+
+function setPlayButton(playing) {
+  $("v-play").innerHTML = icon(playing ? "pause" : "play");
+  $("v-play").setAttribute("aria-label", playing ? "Pause" : "Play");
+}
+
+function stopPlaying() {
+  clearInterval(view.timer);
+  view.timer = null;
+  setPlayButton(false);
+}
+
+function goTo(ply) {
+  if (!view.current) return;
+  view.ply = Math.max(0, Math.min(view.current.plies.length, ply));
+  renderBoard();
+}
+
+async function showGame(index) {
+  stopPlaying();
+  view.game = index;
+  renderGameNav();
+  let game = view.cache.get(index);
+  if (!game) {
+    try {
+      const r = await post("/api/replay", { pgn: view.texts[index] });
+      game = r.games[0];
+      view.cache.set(index, game);
+    } catch (e) {
+      $("move-info").textContent = `Game ${index + 1} could not be shown: ${e.message}`;
+      $("moves").innerHTML = "";
+      return;
+    }
+  }
+  if (view.game !== index) return;   // the user moved on while this game loaded
+  view.current = game;
+  view.ply = 0;
+  renderMoveList();
+  renderBoard();
+}
+
+function loadViewer(pgn) {
+  view.texts = splitGames(pgn);
+  view.cache.clear();
+  view.current = null;
+  $("viewer").hidden = view.texts.length === 0;
+  if (view.texts.length) showGame(0);
+}
+
+$("v-start").onclick = () => { stopPlaying(); goTo(0); };
+$("v-back").onclick = () => { stopPlaying(); goTo(view.ply - 1); };
+$("v-fwd").onclick = () => { stopPlaying(); goTo(view.ply + 1); };
+$("v-end").onclick = () => { stopPlaying(); goTo(Infinity); };
+$("g-prev").onclick = () => showGame(view.game - 1);
+$("g-next").onclick = () => showGame(view.game + 1);
+$("moves").onclick = (ev) => {
+  if (ev.target.dataset.ply) { stopPlaying(); goTo(Number(ev.target.dataset.ply)); }
+};
+
+$("v-play").onclick = () => {
+  if (!view.current) return;
+  if (view.timer) { stopPlaying(); return; }
+  if (view.ply === view.current.plies.length) goTo(0);
+  setPlayButton(true);
+  view.timer = setInterval(() => {
+    if (view.ply >= view.current.plies.length) stopPlaying();
+    else goTo(view.ply + 1);
+  }, 600);
+};
+
+document.addEventListener("keydown", (ev) => {
+  if ($("viewer").hidden || /TEXTAREA|INPUT/.test(document.activeElement.tagName)) return;
+  if (ev.key === "ArrowRight") { stopPlaying(); goTo(view.ply + 1); }
+  else if (ev.key === "ArrowLeft") { stopPlaying(); goTo(view.ply - 1); }
+  else return;
+  ev.preventDefault();
+});
+</script>
+</body>
+</html>
