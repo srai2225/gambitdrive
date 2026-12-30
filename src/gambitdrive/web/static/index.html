@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GambitDrive</title>
+<script>
+  // The knight's entrance plays on every load, refreshes included. Set here, before the first
+  // paint, so the logo never shows its knight for a moment before the knight flies in.
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("intro");
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6f4e'/%3E%3Cpath d='M32 0H50A14 14 0 0 1 64 14V32H32Z M0 32H32V64H14A14 14 0 0 1 0 50Z' fill='%233b8160'/%3E%3Cpath fill='%23fff' d='M19 50C18 43 21 38 27 35C24 35 20 36 17 37C14 38 11 36 11 33C11 30 13 28 15 27L25 17C26 14 28 12 30 11L32 5L36 11C44 14 49 23 48 33C47 40 45 45 45 50Z'/%3E%3Crect x='14' y='50' width='36' height='7' rx='2' fill='%23fff'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -68,7 +73,17 @@
   .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
   .brand svg { width: 36px; height: 36px; flex: none; }
   .wordmark { font-size: 21px; font-weight: 750; letter-spacing: -0.02em; }
-  .wordmark span { color: var(--accent); }
+  .wordmark > span { display: inline-block; }   /* so each half can dip when the knight lands */
+  .wordmark .wm-b { color: var(--accent); }
+  /* The logo in layers: the green frame, a ring that pulses when the knight lands, and the
+     knight itself, which the intro flies in from beside the name (see playIntro). */
+  .mark { position: relative; width: 36px; height: 36px; flex: none; }
+  .mark svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .mark-frame { transform-origin: 50% 100%; }
+  .mark-piece { z-index: 2; color: #fff; transform-origin: 46% 89%; pointer-events: none; }
+  .mark-ring { position: absolute; inset: 0; border-radius: 8px; box-shadow: 0 0 0 2px var(--accent); opacity: 0; pointer-events: none; }
+  .intro .mark-piece { opacity: 0; }
+  @property --eye { syntax: "<color>"; inherits: true; initial-value: #2f6f4e; }
   .topnav { display: flex; gap: 4px; }
   .topnav a {
     padding: 6px 12px; border-radius: 8px; color: var(--muted);
@@ -279,6 +294,11 @@
   details.raw summary { cursor: pointer; color: var(--accent); font-size: 14px; font-weight: 600; }
   details.raw pre { margin-top: 10px; font-size: 12.5px; }
   pre.message { font: 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 16px 18px; }
+  /* The scramble reveal (see scrambleIn): each letter keeps its final width while it
+     flickers, and its word stays on one line, so nothing reflows. */
+  .sw { white-space: nowrap; }
+  .sc { display: inline-block; text-align: center; color: var(--accent); opacity: .75; }
+  .sc.set { color: inherit; opacity: 1; }
   .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
   @media (max-width: 640px) { .stats { grid-template-columns: repeat(2, 1fr); } }
   .stat { background: var(--bg); border-radius: 10px; padding: 14px 16px; }
@@ -400,12 +420,18 @@
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="logo" viewBox="0 0 64 64">
+  <symbol id="logo-frame" viewBox="0 0 64 64">
     <rect width="64" height="64" rx="14" fill="#2f6f4e"/>
     <path d="M32 0H50A14 14 0 0 1 64 14V32H32Z M0 32H32V64H14A14 14 0 0 1 0 50Z" fill="#3b8160"/>
-    <path fill="#fff" d="M19 50C18 43 21 38 27 35C24 35 20 36 17 37C14 38 11 36 11 33C11 30 13 28 15 27L25 17C26 14 28 12 30 11L32 5L36 11C44 14 49 23 48 33C47 40 45 45 45 50Z"/>
-    <rect x="14" y="50" width="36" height="7" rx="2" fill="#fff"/>
-    <circle cx="24" cy="22" r="2" fill="#2f6f4e"/>
+  </symbol>
+  <symbol id="logo-piece" viewBox="0 0 64 64">
+    <path fill="currentColor" d="M19 50C18 43 21 38 27 35C24 35 20 36 17 37C14 38 11 36 11 33C11 30 13 28 15 27L25 17C26 14 28 12 30 11L32 5L36 11C44 14 49 23 48 33C47 40 45 45 45 50Z"/>
+    <rect x="14" y="50" width="36" height="7" rx="2" fill="currentColor"/>
+    <circle cx="24" cy="22" r="2" style="fill: var(--eye, #2f6f4e)"/>
+  </symbol>
+  <symbol id="logo" viewBox="0 0 64 64">
+    <use href="#logo-frame" width="64" height="64"/>
+    <use href="#logo-piece" width="64" height="64" style="color: #fff"/>
   </symbol>
   <symbol id="knight" viewBox="9 3 43 56">
     <path fill="currentColor" d="M19 50C18 43 21 38 27 35C24 35 20 36 17 37C14 38 11 36 11 33C11 30 13 28 15 27L25 17C26 14 28 12 30 11L32 5L36 11C44 14 49 23 48 33C47 40 45 45 45 50Z"/>
@@ -440,8 +466,12 @@
 <header class="topbar">
   <div class="wrap">
     <a class="brand" href="/" aria-label="GambitDrive home">
-      <svg aria-hidden="true"><use href="#logo"/></svg>
-      <span class="wordmark">Gambit<span>Drive</span></span>
+      <span class="mark" aria-hidden="true">
+        <svg class="mark-frame"><use href="#logo-frame"/></svg>
+        <span class="mark-ring"></span>
+        <svg class="mark-piece"><use href="#logo-piece"/></svg>
+      </span>
+      <span class="wordmark"><span class="wm-a">Gambit</span><span class="wm-b">Drive</span></span>
     </a>
     <nav class="topnav" aria-label="Main">
       <a href="#workspace" data-tab="enc" class="mode-btn active">Encode</a>
@@ -1036,6 +1066,106 @@ function hexDump(bytes) {
 }
 let loadedPgn = null;   // a large PGN file, kept out of the text box
 
+// The decoded text appears the way the moves are read: every letter flickers through
+// chess notation (files, ranks, pieces) and settles into the real one, left to right,
+// in about a second whatever the length. Each letter is held at its final width while
+// it flickers, so lines never reflow. Only the first SCRAMBLE_CHARS characters animate;
+// at the end the element holds plain text again, for selecting, copying and shaping.
+const SCRAMBLE_GLYPHS = "abcdefgh12345678KQRBNOx+#=!?-";   // squares, pieces, captures, checks, castling, notes
+const SCRAMBLE_CHARS = 600;
+let scrambleRun = 0;
+
+function graphemes(text) {
+  if (typeof Intl !== "undefined" && Intl.Segmenter) {
+    return Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), (g) => g.segment);
+  }
+  return Array.from(text);
+}
+
+function scrambleIn(el, text) {
+  const run = ++scrambleRun;   // a newer reveal cancels this one
+  el.textContent = text;
+  // Letters can only be measured on screen; a hidden element just gets the text.
+  if (!text || reduceMotion.matches || !el.getClientRects().length) return;
+
+  // Words of single letters, so each letter can be measured and then held at that width.
+  const letters = graphemes(text);
+  const head = letters.slice(0, SCRAMBLE_CHARS);
+  const frag = document.createDocumentFragment();
+  const cells = [];
+  let word = null;
+  for (const ch of head) {
+    if (/^\s+$/.test(ch)) {
+      frag.appendChild(document.createTextNode(ch));
+      word = null;
+      continue;
+    }
+    if (!word || word.childNodes.length >= 24) {   // very long runs, such as noise, may still wrap
+      word = document.createElement("span");
+      word.className = "sw";
+      frag.appendChild(word);
+    }
+    const span = document.createElement("span");
+    span.textContent = ch;
+    word.appendChild(span);
+    cells.push({ span, ch });
+  }
+  if (letters.length > head.length) frag.appendChild(document.createTextNode(letters.slice(head.length).join("")));
+  el.textContent = "";
+  el.appendChild(frag);
+  cells.forEach((c) => { c.width = c.span.getBoundingClientRect().width; });
+  // Each slot flickers only through glyphs about as wide as its letter: a wide Q never spills
+  // over a narrow i, and a thin ! never leaves a gap in an m. Widths are measured in this font.
+  const probe = el.appendChild(document.createElement("span"));
+  const sizes = Array.from(SCRAMBLE_GLYPHS, (g) => {
+    probe.textContent = g;
+    return { g, w: probe.getBoundingClientRect().width };
+  }).sort((a, b) => a.w - b.w);
+  probe.remove();
+  const widthOf = new Map(sizes.map((s) => [s.g, s.w]));
+  // A slot narrower than every glyph, such as "." or "i", gets the narrowest ones squeezed to fit.
+  const show = (c) => {
+    const g = c.glyphs[(Math.random() * c.glyphs.length) | 0];
+    const w = widthOf.get(g);
+    c.span.textContent = g;
+    c.span.style.transform = w > c.width ? `scaleX(${(c.width / w).toFixed(3)})` : "";
+  };
+  const stagger = Math.min(28, 800 / cells.length);
+  cells.forEach((c, i) => {
+    const near = sizes.filter((s) => s.w <= c.width * 1.02 && s.w >= c.width * 0.6);
+    const closest = () => [...sizes].sort((a, b) => Math.abs(a.w - c.width) - Math.abs(b.w - c.width)).slice(0, 3);
+    c.glyphs = (near.length >= 3 ? near : closest()).map((s) => s.g);
+    c.span.className = "sc";
+    c.span.style.width = `${c.width}px`;
+    show(c);
+    c.settle = 350 + i * stagger + Math.random() * 120;   // ms after the start
+  });
+
+  const start = performance.now();
+  let lastSwap = start;
+  const frame = (now) => {
+    if (run !== scrambleRun) return;
+    const swap = now - lastSwap > 45;   // new glyphs about 20 times a second
+    if (swap) lastSwap = now;
+    let flickering = 0;
+    for (const c of cells) {
+      if (c.done) continue;
+      if (now - start >= c.settle) {
+        c.span.textContent = c.ch;
+        c.span.style.transform = "";
+        c.span.classList.add("set");
+        c.done = true;
+      } else {
+        flickering++;
+        if (swap) show(c);
+      }
+    }
+    if (flickering) requestAnimationFrame(frame);
+    else el.textContent = text;
+  };
+  requestAnimationFrame(frame);
+}
+
 async function runDecode(pgn) {
   showError($("dec-error"), "");
   $("dec-btn").disabled = true;
@@ -1058,9 +1188,11 @@ async function runDecode(pgn) {
       : isFile
         ? `The games keep a file's contents, not its name, so it downloads as ${r.name}. Rename it if you like.`
         : "Read straight from the moves.";
-    $("dec-meta").textContent =
-      (isFile ? `${r.type}, ` : "") + `${formatSize(r.size)} recovered.` +
+    showResult("dec", pgn);   // on screen before the scramble measures its letters
+    const meta = (isFile ? `${r.type}, ` : "") + `${formatSize(r.size)} recovered.` +
       (isNoise ? " Readable bytes show as themselves, the rest as dots." : "");
+    // A file shows no text, so its type line gets the scramble instead.
+    if (isFile) scrambleIn($("dec-meta"), meta); else $("dec-meta").textContent = meta;
     $("copy-text").hidden = !lastText;
     $("dec-text").classList.toggle("message", isText || isNoise);
     $("dec-hex-wrap").hidden = !isNoise;
@@ -1068,16 +1200,15 @@ async function runDecode(pgn) {
     if (isNoise) $("dec-hex").textContent = hexDump(bytes);
     if (isText && r.size > 0 && r.size <= PREVIEW_CHARS) {
       $("dec-text").hidden = false;
-      $("dec-text").textContent = r.text;
+      scrambleIn($("dec-text"), r.text);
     } else if (isNoise) {
       $("dec-text").hidden = false;
-      $("dec-text").textContent = lastText;
+      scrambleIn($("dec-text"), lastText);
     } else {
       $("dec-text").hidden = true;   // empty, a long text, or a real file: Download has it
     }
     progress.decoded = true;
     updateGuide();
-    showResult("dec", pgn);
     $("dec-out").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) {
     showResult("dec", null);
@@ -1374,6 +1505,137 @@ document.addEventListener("keydown", (ev) => {
   else return;
   ev.preventDefault();
 });
+
+/* On load: a small knight drops in beside the name, hops onto the D, then the G, and leaps
+   into the empty logo frame, growing and turning white as it lands. One Web Animation carries
+   the knight; its keyframes are worked out here from where the letters really are. */
+function playIntro() {
+  const root = document.documentElement;
+  if (!root.classList.contains("intro")) return;
+  const mark = document.querySelector(".mark");
+  const piece = mark.querySelector(".mark-piece");
+  const wordmark = document.querySelector(".wordmark");
+  const [gambit, drive] = wordmark.children;
+  if (reduceMotion.matches || !piece.animate || !mark.getClientRects().length) {
+    root.classList.remove("intro");
+    return;
+  }
+
+  // Positions, in window pixels. The knight's feet in the logo are its fixed point.
+  const box = mark.getBoundingClientRect();
+  const home = { x: box.left + box.width * 0.46, y: box.top + box.height * 0.89 };
+  const tall = box.height * 52 / 64;   // the knight's height in the logo
+  const cs = getComputedStyle(wordmark);
+  const size = parseFloat(cs.fontSize);
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const m = ctx.measureText("GD");
+  const word = wordmark.getBoundingClientRect();
+  const ascent = m.fontBoundingBoxAscent || size * 0.95;
+  const descent = m.fontBoundingBoxDescent || size * 0.25;
+  const baseline = word.top + (word.height - ascent - descent) / 2 + ascent;
+  const capTop = baseline - (m.actualBoundingBoxAscent || size * 0.72);
+  const letter = (el, ch) => el.getBoundingClientRect().left + ctx.measureText(ch).width / 2;
+  const SMALL = 0.45;   // the knight's size while it hops, against its size in the logo
+  const start = { x: Math.min(word.right + 14, innerWidth - 12), y: baseline };
+  const onD = { x: letter(drive, "D"), y: capTop + 0.5 };
+  const onG = { x: letter(gambit, "G"), y: capTop + 0.5 };
+
+  // The path, as poses at times in ms: feet position, tilt, squash and size.
+  const poses = [];
+  let t = 0;
+  let at = { ...start, y: -tall * SMALL - 4 };   // just above the window
+  const pose = (extra = {}) => poses.push({ t, x: at.x, y: at.y, r: 0, sx: 1, sy: 1, s: SMALL, ...extra });
+  const hold = (ms, extra) => { t += ms; pose(extra); };
+  const fall = (to, ms) => {
+    const from = at;
+    for (let i = 1; i <= 10; i++) {
+      const u = i / 10;
+      at = { x: from.x, y: from.y + (to.y - from.y) * u * u };   // speeding up, like a real fall
+      t += ms / 10;
+      pose({ sx: 1 - 0.1 * u, sy: 1 + 0.14 * u });
+    }
+  };
+  const land = (ms, s = SMALL, hard = 1) => {
+    hold(ms * 0.25, { sx: 1 + 0.3 * hard, sy: 1 - 0.28 * hard, s });
+    hold(ms * 0.4, { sx: 1 - 0.06 * hard, sy: 1 + 0.07 * hard, s });
+    hold(ms * 0.35, { s });
+  };
+  const hop = (to, ms, up, grow = 0) => {
+    const from = at;
+    const s = (u) => SMALL + (1 - SMALL) * grow * u ** 1.6;
+    // The highest point, kept low enough that the knight's ears stay in the window.
+    const peak = Math.max(Math.min(from.y, to.y) - up, tall * s(0.5) + 2);
+    // A parabola through both ends that reaches that peak.
+    const y = (u, k) => from.y + (to.y - from.y) * u - k * u * (1 - u);
+    let lo = 0, hi = 2000;
+    for (let i = 0; i < 40; i++) {
+      const k = (lo + hi) / 2;
+      const top = Math.min(...Array.from({ length: 41 }, (_, j) => y(j / 40, k)));
+      if (top > peak) lo = k; else hi = k;
+    }
+    for (let i = 1; i <= 16; i++) {
+      const u = i / 16;
+      at = { x: from.x + (to.x - from.x) * u, y: y(u, lo) };
+      t += ms / 16;
+      const stretch = Math.max(0, 1 - u / 0.35) * 0.12;   // stretched as it leaves the ground
+      pose({ r: 14 - 26 * u, sx: 1 - stretch * 0.8, sy: 1 + stretch, s: s(u) });
+    }
+  };
+
+  pose({ sx: 0.9, sy: 1.1 });
+  fall(start, 330);
+  land(170);
+  hold(110);                                   // a look around
+  hold(90, { sx: 1.14, sy: 0.84, r: -4 });     // crouch
+  hop(onD, 380, 10);
+  const landD = t;
+  land(160);
+  hold(80, { sx: 1.14, sy: 0.84, r: -4 });
+  hop(onG, 400, 9);
+  const landG = t;
+  land(160);
+  hold(90, { sx: 1.14, sy: 0.84, r: -4 });
+  const leap = t;
+  hop(home, 500, 8, 1);
+  const landHome = t;
+  land(320, 1, 0.55);
+  const total = t;
+
+  const delay = 250;
+  const frames = poses.map((p) => ({
+    offset: p.t / total,
+    transform: `translate(${(p.x - home.x).toFixed(2)}px, ${(p.y - home.y).toFixed(2)}px) ` +
+      `rotate(${p.r.toFixed(2)}deg) scale(${(p.s * p.sx).toFixed(3)}, ${(p.s * p.sy).toFixed(3)})`,
+  }));
+  // Green with a page coloured eye while it hops; the logo's white with a green eye once home.
+  const accent = cs.getPropertyValue("--accent").trim() || "#2f6f4e";
+  const bg = getComputedStyle(root).getPropertyValue("--bg").trim() || "#f5f3ee";
+  const tint = (ms, color, eye, opacity = 1) => ({ offset: ms / total, color, "--eye": eye, opacity });
+  const colours = [
+    tint(0, accent, bg, 0),
+    tint(Math.min(40, total), accent, bg),
+    tint(leap + 500 * 0.4, accent, bg),     // white as it crosses into the green frame
+    tint(leap + 500 * 0.7, "#fff", "#2f6f4e"),
+    tint(total, "#fff", "#2f6f4e"),
+  ];
+  piece.animate(frames, { duration: total, delay, easing: "linear", fill: "backwards" });
+  piece.animate(colours, { duration: total, delay, easing: "linear", fill: "backwards" });
+  root.classList.remove("intro");   // the animations now hold the knight out of sight until it drops
+
+  const dip = [{ transform: "none" }, { transform: "translateY(2.5px)", offset: 0.3 },
+    { transform: "translateY(-0.8px)", offset: 0.65 }, { transform: "none" }];
+  drive.animate(dip, { duration: 300, delay: delay + landD, easing: "ease-out" });
+  gambit.animate(dip, { duration: 300, delay: delay + landG, easing: "ease-out" });
+  mark.querySelector(".mark-frame").animate([
+    { transform: "none" }, { transform: "scale(1.07, 0.9)", offset: 0.25 },
+    { transform: "scale(0.97, 1.03)", offset: 0.6 }, { transform: "none" },
+  ], { duration: 380, delay: delay + landHome, easing: "ease-out" });
+  mark.querySelector(".mark-ring").animate([
+    { opacity: 0.55, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.75)" },
+  ], { duration: 650, delay: delay + landHome, easing: "cubic-bezier(.2, .7, .3, 1)" });
+}
+playIntro();
 </script>
 </body>
 </html>
